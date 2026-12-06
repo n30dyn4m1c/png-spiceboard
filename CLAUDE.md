@@ -46,6 +46,11 @@ Demo data (test DB only): `docker compose exec api python -m app.demo_seed` (`--
   compiled in GitHub Actions. Use CI to compile.
 - Bump Kotlin and KSP together (`gradle/libs.versions.toml`).
 
+## Work in progress
+Phase 3 (licensing, export returns, compliance, photo upload, pull sync) is open as PR #4,
+branch `phase3-licensing-returns`, not merged. Backend and dashboard done; Android part unfinished
+(DB v2 migration, sync, screens, strings). See `STATUS.md` and the PR description.
+
 ## Not yet decided by the Board
 Vanilla grade thresholds (`domain/VanillaGrading.kt` holds placeholders), server hosting and
 data ownership, Tok Pisin review. See `STATUS.md`.

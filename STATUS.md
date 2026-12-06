@@ -33,7 +33,8 @@ written:
 - Server: monthly export returns, exporter logins, reconciliation; levy behind a flag, off
 - Server: compliance cases from the field and case review; 42 server tests passing locally
 - Dashboard pages for licences, returns and enforcement
-- App side (photo upload, pull, licence check, incident form) was still in progress
+- App side unfinished: entities, DAOs and `LicenceCheck` are in; AppDatabase v2 migration, sync
+  (pull, cases, photo upload), incident and licence-check screens, and strings are not
 
 It is pushed as branch `phase3-licensing-returns`, open PR #4, marked WIP. Read that PR's description
 for what is unfinished before continuing it.
