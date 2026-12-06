@@ -6,7 +6,7 @@
 | #1 | `phase1-field-app` | 2026-12-06 | Offline-first Android app |
 | #2 | `phase2-sync-dashboard` | 2026-12-06 | Sync server, dashboard, app upload |
 
-PR #3 (handover docs) is merged too. No Phase 3 code is on GitHub yet (see below).
+PR #3 (handover docs) is merged too. Phase 3 is open as PR #4 (see below).
 
 ## CI on main
 Both workflows green on the PR #2 merge commit: **Android build** (unit tests + debug APK
@@ -24,10 +24,10 @@ purchases, vanilla inspections with lot codes. SQLCipher DB, English and Tok Pis
 Enrolment, `POST /api/v1/sync/push`, conflict review, staff accounts, dashboard (summary,
 prices, grades, districts, map, recent purchases), CSV exports, Compose deploy.
 
-## Phase 3: started outside the repo, not pushed yet
+## Phase 3: work in progress, PR #4 (not merged)
 A separate Claude session (2026-12-06, 04:02 to 04:24 UTC) worked on Phase 3: close the Phase 2 gaps,
 then plan modules 6 (licensing), 7 (export returns) and 8 (enforcement). By its last progress report it had
-written, but not pushed:
+written:
 - Server: resumable chunked photo upload; pull of farmers, plots and the licence register to phones by area
 - Server: buyer/exporter register, licences, expiry alerts, unlicensed-buyer check
 - Server: monthly export returns, exporter logins, reconciliation; levy behind a flag, off
@@ -35,8 +35,8 @@ written, but not pushed:
 - Dashboard pages for licences, returns and enforcement
 - App side (photo upload, pull, licence check, incident form) was still in progress
 
-None of this is on GitHub as of this file. If a `phase3-*` branch or PR appears, that is this work;
-otherwise it must be rebuilt.
+It is pushed as branch `phase3-licensing-returns`, open PR #4, marked WIP. Read that PR's description
+for what is unfinished before continuing it.
 
 ## Not built (from README section 7 and backend/README section 7)
 - Photo upload (records carry file names; files stay on the phone)
@@ -61,4 +61,4 @@ otherwise it must be rebuilt.
 - Native-speaker review of Tok Pisin strings.
 - Authoritative LLG/ward lists and any existing farmer ID scheme.
 - Consent wording approval; own vs shared phones; pilot phone models; label printer.
-- Phase 3 code: whether the unpushed session work above gets pushed or must be rebuilt.
+- Phase 3 (PR #4): finish the app side, get CI green, then review and merge.

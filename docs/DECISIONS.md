@@ -29,5 +29,5 @@ Each item is backed by code or docs in this repo; the source is given.
 15. **App suggests a vanilla grade, inspector decides**; a differing grade needs a note.
 
 ## Corrected from the earlier draft
-- "Levy behind a flag, off": not in the merged code. The unpushed Phase 3 session work put the levy
+- "Levy behind a flag, off": not in the merged code. Phase 3 work in open PR #4 puts the levy
   behind a flag, off by default, because the Spice Industry Act is not yet amended (see `STATUS.md`).
