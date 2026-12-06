@@ -4,7 +4,8 @@ PNG Spice Industry Board field data system: an offline-first Android app for ext
 officers and inspectors (East and West Sepik vanilla pilot), a sync server, and a web dashboard.
 
 Read next: `STATUS.md` (what is done), `ARCHITECTURE.md`, `REFERENCE.md` (API, schema),
-`docs/DECISIONS.md`, `docs/PLAN.md` (original plan: modules, phases, gates). Longer docs: `README.md` (app) and `backend/README.md` (server).
+`docs/DECISIONS.md`, `docs/PLAN.md` (original plan: modules, phases, gates),
+`docs/PHASE1_BRIEF.md` (original requests). Longer docs: `README.md` (app) and `backend/README.md` (server).
 
 ## Layout
 - `app/` Android app, Kotlin + Compose, package `pg.spiceboard.field`, minSdk 26
@@ -44,6 +45,11 @@ Demo data (test DB only): `docker compose exec api python -m app.demo_seed` (`--
 - Cloud sessions could not reach Google's Maven / Android SDK, so the app has only been
   compiled in GitHub Actions. Use CI to compile.
 - Bump Kotlin and KSP together (`gradle/libs.versions.toml`).
+
+## Work in progress
+Phase 3 (licensing, export returns, compliance, photo upload, pull sync) is open as PR #4,
+branch `phase3-licensing-returns`, not merged. Backend and dashboard done; Android part unfinished
+(DB v2 migration, sync, screens, strings). See `STATUS.md` and the PR description.
 
 ## Not yet decided by the Board
 Vanilla grade thresholds (`domain/VanillaGrading.kt` holds placeholders), server hosting and
