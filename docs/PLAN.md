@@ -3,8 +3,8 @@
 Dec 6, 2026
 
 > Snapshot of the planning document (Claude Doc, exported 2026-12-06) from
-> https://claude.ai/artifact/2qHeCzCPr9LXCV4VV9zGom. Two embedded diagrams (system
-> architecture and roadmap) could not be exported and are marked below. This is the plan as
+> https://claude.ai/artifact/2qHeCzCPr9LXCV4VV9zGom. Its two embedded diagrams (system
+> architecture and roadmap) are redrawn below as Mermaid and a table. This is the plan as
 > written before the build; where the built system differs (for example system camera instead
 > of CameraX, upload-only sync with per-record versions), see `docs/DECISIONS.md` and `STATUS.md`.
 
@@ -136,9 +136,21 @@ Recommendation: pilot on KoboToolbox or ODK for 3 months, then build a native Ko
 - **Messaging:** SMS gateway through Digicel or Vodafone PNG for price broadcasts and licence reminders *(inference: needs a local aggregator)*.
 - **Hosting:** a cloud region near PNG (Sydney) or a PNG government data centre if data must stay in-country; nightly backups.
 
-How the parts fit:
+How the parts fit. Phones work offline; one server feeds the dashboard, portal and SMS (diagram redrawn in Mermaid from the Claude Doc):
 
-*[Diagram not exported: system architecture, 3 field apps, 1 server, 3 outputs]*
+```mermaid
+flowchart LR
+  O["Extension officer app<br/>farmers, plots, visits"] --> API
+  I["Inspector app<br/>lots, grades, photos"] --> API
+  B["Buyer app<br/>purchases, prices"] --> API
+  API["Sync and REST API<br/>auth, validation, conflict log"] --> DB["PostgreSQL + PostGIS<br/>registers, maps, levies"]
+  API --> PH["Photo storage<br/>compressed images"]
+  API --> D["Board dashboard<br/>management, analysts"]
+  API --> P["Exporter portal<br/>licences, monthly returns"]
+  API --> S["SMS gateway<br/>prices and buyers for farmers"]
+```
+
+Each phone keeps an encrypted local copy and syncs when a 2G or Wi-Fi signal appears.
 
 Field apps write to their own phone first; the server is the single source for the dashboard, the exporter portal and SMS.
 
@@ -146,7 +158,16 @@ Field apps write to their own phone first; the server is the single source for t
 
 Four phases over 24 months, each opened by a gate the Board signs off. Durations are estimates *(inference)*.
 
-*[Diagram not exported: roadmap, 4 phases over 24 months, 3 gates]*
+A cheap pilot proves the forms before the full build (diagram redrawn from the Claude Doc):
+
+| Plan phase | Months | Contents | Gate to next phase |
+| --- | --- | --- | --- |
+| 1. Pilot | 1 to 5 | ODK or Kobo forms; East and West Sepik; about 20 officers; modules 1 to 5 | Forms proven |
+| 2. Build | 4 to 9 | Kotlin app, backend; dashboard v1; migrate pilot data; field testing | Field acceptance |
+| 3. Roll out | 10 to 15 | All vanilla provinces; licensing, returns; exporter portal; levy if Act amended | Data trusted |
+| 4. Scale | 16 to 24 | Cardamom, chilli, turmeric, ginger; SMS price service; NAQIA, Customs links | |
+
+Note: these plan phases are not the repo's "Phase 1" and "Phase 2", which are build milestones (field app, then sync server and dashboard) inside plan phase 2. The ODK/Kobo pilot was not built in this repo.
 
 - **Gate 1, forms proven:** officers complete forms offline unaided; at least 80% of records sync within 7 days; the Board agrees the farmer and purchase fields.
 - **Gate 2, field acceptance:** the custom app runs on the cheapest phone in use, syncs on 2G, and officers prefer it to the pilot tool.

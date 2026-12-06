@@ -4,7 +4,8 @@ PNG Spice Industry Board field data system: an offline-first Android app for ext
 officers and inspectors (East and West Sepik vanilla pilot), a sync server, and a web dashboard.
 
 Read next: `STATUS.md` (what is done), `ARCHITECTURE.md`, `REFERENCE.md` (API, schema),
-`docs/DECISIONS.md`, `docs/PLAN.md` (original plan: modules, phases, gates). Longer docs: `README.md` (app) and `backend/README.md` (server).
+`docs/DECISIONS.md`, `docs/PLAN.md` (original plan: modules, phases, gates),
+`docs/PHASE1_BRIEF.md` (original requests). Longer docs: `README.md` (app) and `backend/README.md` (server).
 
 ## Layout
 - `app/` Android app, Kotlin + Compose, package `pg.spiceboard.field`, minSdk 26

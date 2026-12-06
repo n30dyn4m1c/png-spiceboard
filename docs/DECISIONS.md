@@ -29,5 +29,5 @@ Each item is backed by code or docs in this repo; the source is given.
 15. **App suggests a vanilla grade, inspector decides**; a differing grade needs a note.
 
 ## Corrected from the earlier draft
-- "Levy behind a flag, off": there is no levy code or feature flag in the repo. Licensing, levy
-  and export returns are listed as not built (README section 7, backend/README section 7).
+- "Levy behind a flag, off": not in the merged code. The unpushed Phase 3 session work put the levy
+  behind a flag, off by default, because the Spice Industry Act is not yet amended (see `STATUS.md`).
