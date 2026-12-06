@@ -27,6 +27,9 @@
       <nav class="tabs" role="tablist">
         <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
         <button role="tab" data-tab="map">Map</button>
+        <button role="tab" data-tab="register">Licences</button>
+        <button role="tab" data-tab="returns">Export returns</button>
+        <button role="tab" data-tab="enforcement">Enforcement</button>
         <button role="tab" data-tab="phones">Phones &amp; sync</button>
         <button role="tab" data-tab="staff" data-admin>Staff</button>
       </nav>
@@ -92,6 +95,12 @@
         </article>
 
         <article class="card">
+          <header class="card-head"><h2>Recent inspections</h2></header>
+          <p class="muted small">Photos appear once the phone has uploaded them; until then they are counted as still on the phone.</p>
+          <div id="inspection-table" class="table-wrap"></div>
+        </article>
+
+        <article class="card">
           <header class="card-head">
             <h2>Recent purchases</h2>
             <div class="card-tools exports">
@@ -102,6 +111,8 @@
               <a href="api/export/harvests.csv">harvests</a>
               <a href="api/export/purchases.csv">purchases</a>
               <a href="api/export/inspections.csv">inspections</a>
+              <a href="api/export/cases.csv">compliance cases</a>
+              <a href="api/register/licences.csv">licences</a>
             </div>
           </header>
           <div id="purchase-table" class="table-wrap"></div>
@@ -116,10 +127,84 @@
             <div class="legend" id="map-legend">
               <span><i class="dot plot"></i> Plot (outline where walked)</span>
               <span><i class="dot purchase"></i> Purchase</span>
+              <span><i class="dot case"></i> Compliance case</span>
             </div>
           </header>
           <div id="map"></div>
           <p class="muted small">Map tiles © OpenStreetMap contributors. Plots without a GPS fix are not shown.</p>
+        </article>
+      </section>
+
+      <!-- Licences: buyer / exporter register -->
+      <section id="tab-register" class="tab" hidden>
+        <div class="grid3">
+          <article class="card">
+            <header class="card-head"><h2>Applications waiting</h2></header>
+            <div id="alert-applications" class="table-wrap"></div>
+          </article>
+          <article class="card">
+            <header class="card-head"><h2>Expiring within 60 days</h2></header>
+            <div id="alert-expiring" class="table-wrap"></div>
+          </article>
+          <article class="card">
+            <header class="card-head"><h2>Expired, not renewed</h2></header>
+            <div id="alert-expired" class="table-wrap"></div>
+          </article>
+        </div>
+        <article class="card">
+          <header class="card-head">
+            <h2>Buyers, processors and exporters</h2>
+            <div class="card-tools">
+              <label>Search <input id="biz-q" type="search" placeholder="Name, IPA or licence no."></label>
+              <label>Kind
+                <select id="biz-kind"><option value="">All</option><option value="BUYER">Buyers</option>
+                  <option value="PROCESSOR">Processors</option><option value="EXPORTER">Exporters</option></select>
+              </label>
+              <button class="primary" id="biz-add" data-registry>Register a business</button>
+              <a href="api/register/licences.csv" class="small">Download CSV</a>
+            </div>
+          </header>
+          <p class="muted small">Licence fees are typed in per licence: the Board's current fee schedule has not been confirmed.</p>
+          <div id="biz-table" class="table-wrap"></div>
+        </article>
+      </section>
+
+      <!-- Export returns -->
+      <section id="tab-returns" class="tab" hidden>
+        <article class="card" id="returns-list-card">
+          <header class="card-head">
+            <h2 id="returns-title">Monthly export returns</h2>
+            <div class="card-tools">
+              <label>Month <input id="ret-month" type="month"></label>
+              <button class="primary" id="ret-new">Start a return</button>
+            </div>
+          </header>
+          <p class="muted small" id="returns-help"></p>
+          <div id="returns-summary" class="tiles"></div>
+          <div id="returns-table" class="table-wrap"></div>
+        </article>
+        <article class="card" id="return-detail" hidden></article>
+      </section>
+
+      <!-- Enforcement -->
+      <section id="tab-enforcement" class="tab" hidden>
+        <article class="card">
+          <header class="card-head">
+            <h2>Compliance cases from the field</h2>
+            <div class="card-tools">
+              <label><span>Show</span>
+                <select id="case-filter"><option value="open">Not closed</option><option value="">All</option></select>
+              </label>
+              <a href="api/export/cases.csv" class="small">Download CSV</a>
+            </div>
+          </header>
+          <p class="muted small">Reports officers made on their phones. The office follow-up (status, who is handling it, notes) is kept separately and is never overwritten by the phone.</p>
+          <div id="case-table" class="table-wrap"></div>
+        </article>
+        <article class="card">
+          <header class="card-head"><h2>Purchases by buyers without a valid licence</h2></header>
+          <p class="muted small">Purchases officers logged in the period where the buyer's licence number was missing, unknown, suspended or not valid on the day. A lead to follow up, not proof: the number may have been mistyped.</p>
+          <div id="unlicensed-table" class="table-wrap"></div>
         </article>
       </section>
 
@@ -160,8 +245,14 @@
             <label>Email <input name="email" type="email" required></label>
             <label>Temporary password <input name="password" type="password" minlength="10" required autocomplete="new-password"></label>
             <label>Role
-              <select name="role"><option value="VIEWER">Viewer (read only)</option><option value="ADMIN">Admin</option></select>
+              <select name="role">
+                <option value="VIEWER">Viewer (read only)</option>
+                <option value="REGISTRY">Register staff (licences, returns, cases)</option>
+                <option value="ADMIN">Admin</option>
+                <option value="EXPORTER">Exporter (own returns only)</option>
+              </select>
             </label>
+            <label id="staff-business-label" hidden>Exporter <select name="business_id" id="staff-business"></select></label>
             <button class="primary" type="submit">Add</button>
           </form>
           <p id="staff-msg" class="small" role="status"></p>
@@ -172,7 +263,36 @@
 
   <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
 
+  <dialog id="areas-dialog">
+    <form method="dialog" class="dlg-form">
+      <h2 class="dlg-title">Areas</h2>
+      <p class="muted small">Farmers and plots registered in these areas by other phones are copied to this phone, so officers can visit them offline. One area per line: a province (<i>East Sepik</i>) or a province and district (<i>East Sepik / Wewak</i>). Leave empty to send none.</p>
+      <textarea name="areas" rows="6"></textarea>
+      <p id="areas-error" class="error" role="alert"></p>
+      <div class="dlg-actions"><button value="cancel" formnovalidate>Cancel</button><button class="primary" value="save">Save</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="form-dialog">
+    <form method="dialog" class="dlg-form">
+      <h2 class="dlg-title"></h2>
+      <div class="dlg-body"></div>
+      <p class="error dlg-error" role="alert"></p>
+      <div class="dlg-actions"><button value="cancel" formnovalidate>Cancel</button><button class="primary" value="save">Save</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="business-dialog" class="wide">
+    <div class="dlg-form">
+      <div class="dlg-head"><h2 class="dlg-title"></h2><button class="link" id="business-close">Close</button></div>
+      <div class="dlg-body"></div>
+    </div>
+  </dialog>
+
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="app.js"></script>
+  <script src="register.js"></script>
+  <script src="returns.js"></script>
+  <script src="enforcement.js"></script>
 </body>
 </html>

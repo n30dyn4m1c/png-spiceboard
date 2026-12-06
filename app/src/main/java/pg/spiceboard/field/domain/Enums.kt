@@ -59,3 +59,8 @@ object AgeBands {
         }
     }
 }
+
+/** Kinds of compliance problem an officer can report (plan module 8). Matches the server's CaseType. */
+enum class CaseType {
+    UNLICENSED_TRADING, EXPIRED_LICENCE, TAMPERED_PRODUCT, IMMATURE_HARVEST, BORDER_TRADE, UNDERPAYMENT, OTHER,
+}

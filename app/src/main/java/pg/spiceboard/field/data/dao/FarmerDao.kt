@@ -55,4 +55,7 @@ interface FarmerDao {
 
     @Query("SELECT COUNT(*) FROM farmers WHERE sync_status = 'CONFLICT'")
     fun conflictCount(): Flow<Int>
+
+    @Query("SELECT photo FROM farmers WHERE photo IS NOT NULL AND photo != ''")
+    suspend fun photoNames(): List<String>
 }

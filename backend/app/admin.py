@@ -1,14 +1,18 @@
-"""Admin actions: enrol phones, revoke them, review sync conflicts, manage staff accounts."""
+"""Admin actions: enrol phones, revoke them, set their areas, review sync conflicts, manage
+dashboard accounts (Board staff and exporter logins)."""
 
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 
 import psycopg
 from fastapi import APIRouter, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, Field, model_validator
 
+from .audit import audit
 from .auth import Admin, Conn, Staff, create_staff_user
-from .security import new_enrollment_code, token_hash
+from .security import hash_password, new_enrollment_code, token_hash
 
 router = APIRouter(prefix="/api/admin")
 
@@ -33,7 +37,7 @@ def create_code(body: CodeIn, request: Request, admin: Admin, conn: Conn) -> dic
 @router.get("/devices")
 def list_devices(_: Staff, conn: Conn) -> list[dict]:
     return conn.execute(
-        "SELECT d.id, d.label, d.enrolled_at, d.last_seen_at, d.revoked_at,"
+        "SELECT d.id, d.label, d.enrolled_at, d.last_seen_at, d.last_pull_at, d.revoked_at, d.areas,"
         " (SELECT count(*) FROM officers o WHERE o.device_id = d.id) AS officers,"
         " (SELECT count(*) FROM sync_conflicts c WHERE c.device_id = d.id AND c.resolved_at IS NULL) AS open_conflicts"
         " FROM devices d ORDER BY d.revoked_at NULLS FIRST, d.last_seen_at DESC NULLS LAST"
@@ -47,6 +51,32 @@ def revoke_device(device_id: str, _: Admin, conn: Conn) -> None:
     )
     if cur.rowcount == 0:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such active device")
+
+
+class AreaIn(BaseModel):
+    province: Annotated[str, Field(min_length=1, max_length=200)]
+    district: Annotated[str, Field(min_length=1, max_length=200)] | None = None
+
+
+class AreasIn(BaseModel):
+    areas: Annotated[list[AreaIn], Field(max_length=50)]
+
+
+@router.put("/devices/{device_id}/areas")
+def set_device_areas(device_id: str, body: AreasIn, admin: Admin, conn: Conn) -> dict:
+    """Farmers and plots registered in these areas (by any phone) are copied down to this phone.
+    Changing the list makes the phone start its download again from the beginning."""
+    areas = [a.model_dump() for a in body.areas]
+    with conn.transaction():
+        cur = conn.execute(
+            "UPDATE devices SET areas = %s, areas_rev = areas_rev + 1 WHERE id = %s RETURNING areas_rev",
+            (Jsonb(areas), device_id),
+        )
+        row = cur.fetchone()
+        if row is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "No such device")
+        audit(conn, admin, "set_areas", "device", device_id, {"areas": areas})
+    return {"areas": areas, "areas_rev": row["areas_rev"]}
 
 
 @router.get("/conflicts")
@@ -77,23 +107,56 @@ class StaffIn(BaseModel):
     email: Annotated[str, Field(min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+$")]
     display_name: Annotated[str, Field(min_length=1, max_length=200)]
     password: Annotated[str, Field(min_length=10, max_length=200)]
-    role: Literal["ADMIN", "VIEWER"] = "VIEWER"
+    role: Literal["ADMIN", "REGISTRY", "VIEWER", "EXPORTER"] = "VIEWER"
+    business_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def _exporter_needs_business(self):
+        if (self.role == "EXPORTER") != (self.business_id is not None):
+            raise ValueError("an exporter account needs a business, and only exporter accounts have one")
+        return self
 
 
 @router.get("/staff")
 def list_staff(_: Admin, conn: Conn) -> list[dict]:
     return conn.execute(
-        "SELECT id, email, display_name, role, active, created_at FROM staff_users ORDER BY display_name"
+        "SELECT u.id, u.email, u.display_name, u.role, u.active, u.created_at, u.business_id,"
+        " b.name AS business_name FROM staff_users u LEFT JOIN businesses b ON b.id = u.business_id"
+        " ORDER BY u.role = 'EXPORTER', u.display_name"
     ).fetchall()
 
 
 @router.post("/staff", status_code=201)
-def add_staff(body: StaffIn, _: Admin, conn: Conn) -> dict:
+def add_staff(body: StaffIn, admin: Admin, conn: Conn) -> dict:
     try:
-        user_id = create_staff_user(conn, body.email, body.display_name, body.password, body.role)
+        with conn.transaction():
+            if body.business_id and not conn.execute(
+                "SELECT 1 FROM businesses WHERE id = %s", (body.business_id,)
+            ).fetchone():
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "No such business")
+            user_id = create_staff_user(conn, body.email, body.display_name, body.password, body.role,
+                                        body.business_id)
+            audit(conn, admin, "create", "staff_user", str(user_id),
+                  {"email": body.email, "role": body.role, "business_id": str(body.business_id or "")})
     except psycopg.errors.UniqueViolation:
         raise HTTPException(status.HTTP_409_CONFLICT, "That email already has an account") from None
     return {"id": str(user_id)}
+
+
+class PasswordIn(BaseModel):
+    password: Annotated[str, Field(min_length=10, max_length=200)]
+
+
+@router.post("/staff/{user_id}/password", status_code=204)
+def set_password(user_id: uuid.UUID, body: PasswordIn, admin: Admin, conn: Conn) -> None:
+    """For an exporter or staff member who forgot theirs. Signs them out everywhere."""
+    with conn.transaction():
+        cur = conn.execute("UPDATE staff_users SET password_hash = %s WHERE id = %s",
+                           (hash_password(body.password), user_id))
+        if cur.rowcount == 0:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "No such user")
+        conn.execute("DELETE FROM staff_sessions WHERE user_id = %s", (user_id,))
+        audit(conn, admin, "set_password", "staff_user", str(user_id))
 
 
 @router.post("/staff/{user_id}/deactivate", status_code=204)
@@ -103,5 +166,7 @@ def deactivate_staff(user_id: str, admin: Admin, conn: Conn) -> None:
     with conn.transaction():
         cur = conn.execute("UPDATE staff_users SET active = false WHERE id::text = %s", (user_id,))
         conn.execute("DELETE FROM staff_sessions WHERE user_id::text = %s", (user_id,))
+        if cur.rowcount:
+            audit(conn, admin, "deactivate", "staff_user", user_id)
     if cur.rowcount == 0:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such user")

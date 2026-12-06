@@ -12,6 +12,7 @@ import random
 import sys
 import time
 import uuid
+from datetime import date, timedelta
 
 import psycopg
 from psycopg.rows import dict_row
@@ -98,9 +99,73 @@ def build(seed: int = 7) -> dict:
                                 "moisture_pct": round(rnd.uniform(22, 38), 1), "split_pct": round(rnd.uniform(0, 20), 1),
                                 "mould_present": suggested == "REJECT", "suggested_grade": suggested, "grade": grade,
                                 "notes": "DEMO DATA"})
+    # A roadside buyer with no licence, and a few compliance cases.
+    for _ in range(6):
+        f = rnd.choice(farmers)
+        when = now - rnd.randint(1, 120) * day
+        qty = round(rnd.uniform(5, 40), 1)
+        purchases.append({**_meta(now, when, "demo-officer-1"), "seller_type": "FARMER", "farmer_id": f["id"],
+                          "seller_name": f["full_name"], "buyer_name": "Demo roadside buyer", "buyer_licence_no": None,
+                          "purchase_date": when, "commodity": "VANILLA", "form": "GREEN", "grade": None,
+                          "quantity_kg": qty, "price_per_kg_toea": 2_500, "total_toea": round(qty * 2_500),
+                          "location_name": "Demo roadside", "notes": "DEMO DATA"})
+    cases = []
+    for i, (kind, text) in enumerate([
+        ("UNLICENSED_TRADING", "Buying green vanilla at the roadside with no licence"),
+        ("TAMPERED_PRODUCT", "Beans with pin holes, possibly injected to add weight"),
+        ("IMMATURE_HARVEST", "Green beans picked early, still yellow-green at the tip"),
+        ("BORDER_TRADE", "Reports of cured beans carried towards the border"),
+        ("UNDERPAYMENT", "Farmers paid well under the posted price for grade A"),
+    ]):
+        (_, _), (lat, lng) = rnd.choice(list(DISTRICTS.items()))
+        when = now - rnd.randint(1, 90) * day
+        cases.append({**_meta(now, when, "demo-officer-2"), "case_date": when, "case_type": kind,
+                      "business_name": "Demo roadside buyer" if i == 0 else None, "description": f"{text} (demo)",
+                      "commodity": "VANILLA", "quantity_kg": round(rnd.uniform(5, 60), 1),
+                      "location_name": f"Demo place {i + 1}", "latitude": lat + rnd.uniform(-0.1, 0.1),
+                      "longitude": lng + rnd.uniform(-0.1, 0.1), "photos": []})
     officers = [{"id": i, "display_name": n, "role": r, "active": True} for i, n, r in DEMO_OFFICERS]
     return {"officers": officers, "farmers": farmers, "plots": plots, "visits": visits, "harvests": harvests,
-            "purchases": purchases, "inspections": inspections}
+            "purchases": purchases, "inspections": inspections, "compliance_cases": cases}
+
+
+def seed_register(conn, inspections: list[dict]) -> None:
+    """Demo businesses and licences (one expiring soon, one lapsed), an exporter and last month's return."""
+    today = date.today()
+    expiries = [today + timedelta(days=200), today + timedelta(days=30), today - timedelta(days=20)]
+    for (name, licence_no), expires in zip(BUYERS, expiries):
+        bid = uuid.uuid4()
+        conn.execute("INSERT INTO businesses (id, name, kinds, province, notes) VALUES (%s, %s, '{BUYER}', 'East Sepik', 'DEMO DATA')",
+                     (bid, name))
+        conn.execute(
+            "INSERT INTO licences (id, business_id, licence_type, licence_no, status, issued_on, expires_on, fee_toea, notes)"
+            " VALUES (%s, %s, 'BUYER', %s, 'ACTIVE', %s, %s, NULL, 'DEMO DATA')",
+            (uuid.uuid4(), bid, licence_no, expires - timedelta(days=730), expires),
+        )
+    exporter = uuid.uuid4()
+    conn.execute("INSERT INTO businesses (id, name, kinds, province, notes) VALUES (%s, 'Demo Sepik Exporters Ltd',"
+                 " '{BUYER,EXPORTER}', 'East Sepik', 'DEMO DATA')", (exporter,))
+    conn.execute(
+        "INSERT INTO licences (id, business_id, licence_type, licence_no, status, issued_on, expires_on, notes)"
+        " VALUES (%s, %s, 'EXPORTER', 'DEMO-EX1', 'ACTIVE', %s, %s, 'DEMO DATA')",
+        (uuid.uuid4(), exporter, today - timedelta(days=300), today + timedelta(days=65)),
+    )
+    conn.execute("INSERT INTO licences (id, business_id, licence_type, status, applied_on, notes)"
+                 " VALUES (%s, %s, 'PROCESSOR', 'APPLIED', %s, 'DEMO DATA')", (uuid.uuid4(), exporter, today))
+    first = today.replace(day=1)
+    period = (first - timedelta(days=1)).replace(day=1)
+    rid = uuid.uuid4()
+    conn.execute("INSERT INTO export_returns (id, business_id, period, status, submitted_at)"
+                 " VALUES (%s, %s, %s, 'SUBMITTED', now())", (rid, exporter, period))
+    lots = [i for i in inspections if i["grade"] != "REJECT"][:6]
+    kg = sum(i["weight_kg"] for i in lots)
+    conn.execute(
+        "INSERT INTO export_consignments (id, return_id, line_no, ship_date, commodity, form, grade, quantity_kg,"
+        " fob_value_toea, destination_country, invoice_no, phyto_cert_no, transport_doc_no, origin_cert_no, lot_codes, notes)"
+        " VALUES (%s, %s, 1, %s, 'VANILLA', 'CURED', 'A', %s, %s, 'France', 'DEMO-INV-1', 'DEMO-PC-1', 'DEMO-AWB-1',"
+        " 'DEMO-CO-1', %s, 'DEMO DATA')",
+        (uuid.uuid4(), rid, period + timedelta(days=12), round(kg * 1.04, 1), round(kg * 1.04 * 30_000), [i["lot_code"] for i in lots]),
+    )
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -117,6 +182,11 @@ def main(argv: list[str] | None = None) -> None:
                 conn.execute("DELETE FROM officers WHERE device_id = %s", (DEMO_DEVICE,))
                 conn.execute("DELETE FROM sync_conflicts WHERE device_id = %s", (DEMO_DEVICE,))
                 conn.execute("DELETE FROM devices WHERE id = %s", (DEMO_DEVICE,))
+                conn.execute("DELETE FROM compliance_cases WHERE received_from = %s", (DEMO_DEVICE,))
+                demo = "SELECT id FROM businesses WHERE notes = 'DEMO DATA'"
+                conn.execute(f"DELETE FROM export_returns WHERE business_id IN ({demo})")
+                conn.execute(f"DELETE FROM licences WHERE business_id IN ({demo})")
+                conn.execute(f"DELETE FROM businesses WHERE id IN ({demo})")
             print("Demo data removed")
             return
         if conn.execute("SELECT 1 FROM farmers LIMIT 1").fetchone():
@@ -126,8 +196,11 @@ def main(argv: list[str] | None = None) -> None:
             " ON CONFLICT (id) DO NOTHING",
             (DEMO_DEVICE, "demo-" + uuid.uuid4().hex),
         )
-        out = apply_push(conn, PushIn.model_validate(build()), DEMO_DEVICE)
-        print(f"Demo records stored: {len(out.accepted)}, rejected: {len(out.conflicts)}")
+        batch = build()
+        out = apply_push(conn, PushIn.model_validate(batch), DEMO_DEVICE)
+        with conn.transaction():
+            seed_register(conn, batch["inspections"])
+        print(f"Demo records stored: {len(out.accepted)}, rejected: {len(out.conflicts)}; demo register added")
 
 
 if __name__ == "__main__":

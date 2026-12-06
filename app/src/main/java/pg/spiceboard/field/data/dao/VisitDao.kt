@@ -43,4 +43,8 @@ interface VisitDao {
 
     @Query("SELECT COUNT(*) FROM visits WHERE sync_status = 'CONFLICT'")
     fun conflictCount(): Flow<Int>
+
+    /** Raw '|'-joined lists (see Converters); split by the caller. */
+    @Query("SELECT photos FROM visits WHERE photos != ''")
+    suspend fun photoLists(): List<String>
 }

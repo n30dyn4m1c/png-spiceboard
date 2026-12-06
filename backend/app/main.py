@@ -5,20 +5,26 @@
     /api/dashboard/... figures for the dashboard (staff session)
     /api/admin/...     phones, conflicts, staff accounts (admin session)
     /api/export/...    CSV downloads (staff session)
+    /api/register/...  buyer / exporter register and licences (staff session)
+    /api/returns/...   monthly export returns (staff, or an exporter's own login)
+    /api/cases/...     compliance cases reported from the field (staff session)
+    /api/photos/...    photos uploaded by phones (staff session)
+    /api/public/...    the public licence register, only when PUBLIC_REGISTER is on
     /                  the dashboard itself (static files)
 """
 
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import admin, auth, dashboard_api
+from . import admin, auth, cases, dashboard_api, photos, register, returns
 from .auth import Conn, Device
 from .config import Settings, load_settings
 from .db import make_pool, migrate
+from .pull import pull as pull_records
 from .schemas import MAX_RECORDS_PER_PUSH, RECORD_TYPES, PushIn
 from .sync import apply_push
 
@@ -54,7 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             pool.close()
 
-    app = FastAPI(title="Spice Board API", version="0.2.0", lifespan=lifespan,
+    app = FastAPI(title="Spice Board API", version="0.3.0", lifespan=lifespan,
                   docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
     app.state.settings = settings
 
@@ -85,6 +91,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(400, "Unsupported schema_version; update the server")
         return apply_push(conn, body, device_id).as_json()
 
+    @app.get("/api/v1/sync/pull")
+    def pull(device_id: Device, conn: Conn, cursor: str | None = Query(default=None, max_length=2000),
+             register_etag: str | None = Query(default=None, max_length=64),
+             limit: int = Query(default=500, ge=1, le=1000)) -> dict:
+        """Farmers and plots for this phone's areas, changed since `cursor`, plus the licence
+        register when it differs from `register_etag`. Call again while `more` is true."""
+        return pull_records(conn, device_id, cursor, register_etag, limit)
+
     @app.get("/api/v1/ping")
     def ping(device_id: Device, conn: Conn) -> dict:
         """Lets the phone check its server address and token without sending data."""
@@ -95,6 +109,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin.router)
     app.include_router(dashboard_api.router)
     app.include_router(dashboard_api.export_router)
+    app.include_router(photos.device_router)
+    app.include_router(photos.staff_router)
+    app.include_router(register.router)
+    app.include_router(register.public_router)
+    app.include_router(returns.router)
+    app.include_router(cases.router)
 
     if settings.dashboard_dir and settings.dashboard_dir.is_dir():
         app.mount("/", StaticFiles(directory=settings.dashboard_dir, html=True), name="dashboard")

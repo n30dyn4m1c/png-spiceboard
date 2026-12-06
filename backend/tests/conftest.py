@@ -24,12 +24,15 @@ ADMIN_PASSWORD = "correct horse battery"
 
 TABLES = [
     "sync_conflicts", "enrollment_codes", "staff_sessions", "devices", "officers", "farmers", "plots",
-    "visits", "harvests", "purchases", "inspection_lots",
+    "visits", "harvests", "purchases", "inspection_lots", "photos", "compliance_cases", "case_reviews",
+    "audit_log",
 ]
+# Deleted rather than truncated: TRUNCATE ... CASCADE on businesses would also empty staff_users.
+REGISTER_TABLES = ["return_documents", "export_consignments", "export_returns", "licences", "businesses"]
 
 
 @pytest.fixture(scope="session")
-def settings() -> Settings:
+def settings(tmp_path_factory) -> Settings:
     with psycopg.connect(DB_URL, autocommit=True) as conn:
         conn.execute("DROP SCHEMA IF EXISTS public CASCADE")
         conn.execute("CREATE SCHEMA public")
@@ -37,6 +40,7 @@ def settings() -> Settings:
         database_url=DB_URL, admin_email=ADMIN_EMAIL, admin_password=ADMIN_PASSWORD,
         cookie_secure=False, session_hours=12,
         dashboard_dir=Path(__file__).resolve().parents[2] / "dashboard", enrollment_code_days=7,
+        data_dir=tmp_path_factory.mktemp("data"),
     )
 
 
@@ -50,7 +54,11 @@ def client(app):
     with TestClient(app) as c:
         with psycopg.connect(DB_URL, autocommit=True) as conn:
             conn.execute(f"TRUNCATE {', '.join(TABLES)} RESTART IDENTITY CASCADE")
+            for t in REGISTER_TABLES[:-1]:
+                conn.execute(f"DELETE FROM {t}")
+            conn.execute("UPDATE businesses SET created_by = NULL, updated_by = NULL")
             conn.execute("DELETE FROM staff_users WHERE email <> %s", (ADMIN_EMAIL,))
+            conn.execute("DELETE FROM businesses")
         login_limiter.reset()
         enroll_limiter.reset()
         yield c
@@ -139,6 +147,22 @@ def visit(device_id: str, farmer_id: str | None, **kw) -> dict:
         "group_name": None, "attendees_total": None, "attendees_female": None, "photos": [],
         "latitude": -3.55, "longitude": 143.63, "gps_accuracy_m": 8.0, "notes": None, **kw,
     })
+
+
+def case(device_id: str, **kw) -> dict:
+    return meta(device_id, **{
+        "case_date": NOW_MS - 3_600_000, "case_type": "UNLICENSED_TRADING", "business_name": "Bush Buyer",
+        "licence_no": None, "people_involved": "Two men with a ute", "commodity": "VANILLA", "quantity_kg": 40.0,
+        "description": "Buying green vanilla at the roadside without a licence", "action_taken": None,
+        "photos": [], "location_name": "Maprik road", "latitude": -3.63, "longitude": 143.05,
+        "gps_accuracy_m": 9.0, **kw,
+    })
+
+
+def login_as(client: TestClient, email: str, password: str) -> None:
+    client.post("/api/auth/logout")
+    r = client.post("/api/auth/login", json={"email": email, "password": password})
+    assert r.status_code == 200, r.text
 
 
 def harvest(device_id: str, farmer_id: str, **kw) -> dict:

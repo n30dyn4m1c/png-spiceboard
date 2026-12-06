@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Licensed spice buyers and exporters</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="public">
+    <article class="card">
+      <h1>Licensed spice buyers and exporters</h1>
+      <p class="muted">PNG Spice Industry Board. Only sell to, or buy for export through, a business with a licence in force.
+        If a buyer's licence is not listed here, report it to your extension officer.</p>
+      <label>Search <input id="q" type="search" placeholder="Business name or licence number"></label>
+      <p id="as-of" class="muted small"></p>
+      <div id="list" class="table-wrap"></div>
+    </article>
+  </main>
+  <script>
+    "use strict";
+    const KIND = { BUYER: "Buyer", PROCESSOR: "Processor", EXPORTER: "Exporter" };
+    let rows = [];
+    const cell = (text) => { const td = document.createElement("td"); td.textContent = text; return td; };
+    function render() {
+      const q = document.getElementById("q").value.trim().toLowerCase();
+      const shown = rows.filter((r) => !q || r.business_name.toLowerCase().includes(q) || r.licence_no.toLowerCase().includes(q));
+      const t = document.createElement("table");
+      const head = document.createElement("tr");
+      ["Business", "Licence", "Number", "Crops", "In force until", "Province"].forEach((h) => {
+        const th = document.createElement("th"); th.textContent = h; head.append(th);
+      });
+      t.append(head);
+      for (const r of shown) {
+        const tr = document.createElement("tr");
+        tr.append(cell(r.business_name), cell(KIND[r.licence_type] || r.licence_type), cell(r.licence_no),
+          cell(r.commodities.length ? r.commodities.map((c) => c[0] + c.slice(1).toLowerCase()).join(", ") : "All spices"),
+          cell(new Date(r.expires_on + "T00:00:00").toLocaleDateString("en-AU", { dateStyle: "medium" })), cell(r.province || ""));
+        t.append(tr);
+      }
+      document.getElementById("list").replaceChildren(shown.length ? t : Object.assign(document.createElement("p"),
+        { className: "empty", textContent: rows.length ? "No match." : "No licences listed." }));
+    }
+    fetch("api/public/register").then(async (res) => {
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      rows = data.licences;
+      document.getElementById("as-of").textContent = "Licences in force on " + new Date(data.as_of + "T00:00:00").toLocaleDateString("en-AU", { dateStyle: "long" }) + ".";
+      render();
+    }).catch(() => {
+      document.getElementById("list").textContent = "The register is not published on this server.";
+    });
+    document.getElementById("q").addEventListener("input", render);
+  </script>
+</body>
+</html>
