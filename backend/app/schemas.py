@@ -22,6 +22,8 @@ ProductForm = Literal["GREEN", "CURED", "DRIED", "OTHER"]
 SellerType = Literal["FARMER", "GROUP", "OTHER"]
 AreaSource = Literal["ESTIMATED", "GPS_BOUNDARY"]
 QualityGrade = Literal["A", "B", "C", "D", "REJECT"]
+CaseType = Literal["UNLICENSED_TRADING", "EXPIRED_LICENCE", "TAMPERED_PRODUCT", "IMMATURE_HARVEST",
+                   "BORDER_TRADE", "UNDERPAYMENT", "OTHER"]
 BeanColour = Literal["DARK_BROWN_BLACK", "BROWN", "REDDISH_BROWN", "LIGHT_OR_PATCHY", "GREEN_UNCURED"]
 
 Id = Annotated[str, Field(min_length=1, max_length=64)]
@@ -201,6 +203,25 @@ class InspectionIn(_Located):
     _time_fields = ("created_at", "updated_at", "inspection_date")
 
 
+class ComplianceCaseIn(_Located):
+    """An officer's report of a possible breach (plan module 8). The Board's follow-up is kept
+    separately in case_reviews, so re-uploading the report never overwrites it."""
+
+    case_date: EpochMs
+    case_type: CaseType
+    business_name: ShortText | None = None
+    licence_no: ShortText | None = None
+    people_involved: LongText | None = None
+    commodity: Commodity | None = None
+    quantity_kg: Annotated[float, Field(ge=0, le=1_000_000)] | None = None
+    description: Annotated[str, Field(min_length=1, max_length=4000)]
+    action_taken: LongText | None = None
+    photos: Annotated[list[ShortText], Field(max_length=50)] = []
+    location_name: ShortText | None = None
+
+    _time_fields = ("created_at", "updated_at", "case_date")
+
+
 class OfficerIn(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -219,6 +240,7 @@ RECORD_TYPES: dict[str, tuple[str, type[_Record]]] = {
     "harvests": ("harvests", HarvestIn),
     "purchases": ("purchases", PurchaseIn),
     "inspections": ("inspection_lots", InspectionIn),
+    "compliance_cases": ("compliance_cases", ComplianceCaseIn),
 }
 
 MAX_RECORDS_PER_PUSH = 2000
@@ -238,6 +260,7 @@ class PushIn(BaseModel):
     harvests: list[dict] = []
     purchases: list[dict] = []
     inspections: list[dict] = []
+    compliance_cases: list[dict] = []
 
 
 class EnrollIn(BaseModel):

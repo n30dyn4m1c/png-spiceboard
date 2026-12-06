@@ -2,12 +2,13 @@
 #   docker build -f backend/Dockerfile -t spiceboard-api .
 FROM python:3.12-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DASHBOARD_DIR=/srv/dashboard
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DASHBOARD_DIR=/srv/dashboard DATA_DIR=/data
 WORKDIR /srv
 
 COPY backend/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt \
- && useradd --system --uid 10001 --no-create-home spiceboard
+ && useradd --system --uid 10001 --no-create-home spiceboard \
+ && mkdir -p /data && chown spiceboard /data
 
 COPY backend/app ./app
 COPY dashboard ./dashboard

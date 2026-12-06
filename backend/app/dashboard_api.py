@@ -137,11 +137,23 @@ def summary(_: Staff, conn: Conn, province: str | None = Province,
         "SELECT (SELECT count(*) FROM devices WHERE revoked_at IS NULL) AS devices,"
         " (SELECT max(last_seen_at) FROM devices) AS last_upload,"
         " (SELECT count(*) FROM sync_conflicts WHERE resolved_at IS NULL) AS open_conflicts,"
-        " (SELECT count(*) FROM officers WHERE active) AS officers"
+        " (SELECT count(*) FROM officers WHERE active) AS officers,"
+        " (SELECT count(*) FROM photos WHERE complete) AS photos"
+    ).fetchone()
+
+    today = "(now() AT TIME ZONE 'Pacific/Port_Moresby')::date"
+    register = conn.execute(
+        "SELECT (SELECT count(*) FROM businesses WHERE active) AS businesses,"
+        f" (SELECT count(*) FROM licences WHERE status = 'ACTIVE' AND expires_on >= {today}) AS active_licences,"
+        f" (SELECT count(*) FROM licences WHERE status = 'ACTIVE' AND expires_on BETWEEN {today} AND {today} + 60)"
+        " AS expiring_60_days,"
+        " (SELECT count(*) FROM licences WHERE status = 'APPLIED') AS applications,"
+        " (SELECT count(*) FROM compliance_cases c LEFT JOIN case_reviews r ON r.case_id = c.id"
+        "   WHERE NOT c.deleted AND coalesce(r.status, 'OPEN') <> 'CLOSED') AS open_cases"
     ).fetchone()
 
     return {"farmers": farmers, "plots": plots, "visits": visits, "harvests": harvests,
-            "purchases": purchases, "inspections": inspections, "sync": sync}
+            "purchases": purchases, "inspections": inspections, "sync": sync, "register": register}
 
 
 @router.get("/prices")
@@ -265,10 +277,32 @@ def recent_purchases(_: Staff, conn: Conn, province: str | None = Province,
     rows = conn.execute(
         "SELECT pu.purchase_date, pu.buyer_name, pu.buyer_licence_no, pu.seller_name, pu.commodity, pu.form,"
         " pu.grade, pu.quantity_kg, pu.price_per_kg_toea, pu.total_toea, pu.location_name,"
-        " coalesce(o.display_name, pu.created_by) AS officer"
+        " coalesce(o.display_name, pu.created_by) AS officer,"
+        " CASE WHEN EXISTS (SELECT 1 FROM photos ph WHERE ph.name = pu.receipt_photo AND ph.complete)"
+        "  THEN pu.receipt_photo END AS receipt_photo"
         f" FROM purchases pu LEFT JOIN farmers f ON f.id = pu.farmer_id"
         f" LEFT JOIN officers o ON o.id = pu.created_by WHERE {w.sql}"
         " ORDER BY pu.purchase_date DESC LIMIT %s",
+        w.params + [limit],
+    ).fetchall()
+    return {"rows": rows}
+
+
+@router.get("/recent-inspections")
+def recent_inspections(_: Staff, conn: Conn, province: str | None = Province,
+                       commodity: Commodity | None = CommodityQ, days: int | None = Days,
+                       limit: int = Query(default=25, ge=1, le=200)) -> dict:
+    """Latest lots with the photos that have reached the server (others are still on the phone)."""
+    w = _filters("i", "inspection_date", province, commodity, days)
+    rows = conn.execute(
+        "SELECT i.inspection_date, i.lot_code, i.seller_name, i.commodity, i.form, i.weight_kg, i.moisture_pct,"
+        " i.bean_length_cm, i.suggested_grade, i.grade, coalesce(o.display_name, i.created_by) AS officer,"
+        " coalesce((SELECT array_agg(ph.name ORDER BY ph.name) FROM photos ph"
+        "   WHERE ph.complete AND ph.name = ANY (i.photos)), '{}') AS photos,"
+        " cardinality(i.photos) AS photos_taken"
+        f" FROM inspection_lots i LEFT JOIN farmers f ON f.id = i.farmer_id"
+        f" LEFT JOIN officers o ON o.id = i.created_by WHERE {w.sql}"
+        " ORDER BY i.inspection_date DESC LIMIT %s",
         w.params + [limit],
     ).fetchall()
     return {"rows": rows}
@@ -296,6 +330,11 @@ _EXPORTS: dict[str, str] = {
                    " weight_kg, bean_length_cm, colour, moisture_pct, split_pct, mould_present, suggested_grade,"
                    " grade, latitude, longitude, notes, created_by, created_at, version"
                    " FROM inspection_lots WHERE NOT deleted ORDER BY inspection_date",
+    "cases": "SELECT c.id, c.case_date, c.case_type, c.business_name, c.licence_no, c.people_involved, c.commodity,"
+             " c.quantity_kg, c.description, c.action_taken, c.location_name, c.latitude, c.longitude,"
+             " coalesce(r.status, 'OPEN') AS status, r.assigned_to, r.note AS review_note, c.created_by,"
+             " c.created_at, c.version FROM compliance_cases c LEFT JOIN case_reviews r ON r.case_id = c.id"
+             " WHERE NOT c.deleted ORDER BY c.case_date",
 }
 
 
@@ -307,7 +346,7 @@ def _csv_safe(value):
 
 
 @export_router.get("/{name}.csv")
-def export_csv(name: Literal["farmers", "plots", "visits", "harvests", "purchases", "inspections"],
+def export_csv(name: Literal["farmers", "plots", "visits", "harvests", "purchases", "inspections", "cases"],
                _: Staff, conn: Conn) -> StreamingResponse:
     cur = conn.execute(_EXPORTS[name])
     columns = [d.name for d in cur.description]

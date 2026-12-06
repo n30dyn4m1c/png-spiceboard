@@ -33,4 +33,7 @@ interface PurchaseDao {
 
     @Query("SELECT COUNT(*) FROM purchases WHERE sync_status = 'CONFLICT'")
     fun conflictCount(): Flow<Int>
+
+    @Query("SELECT receipt_photo FROM purchases WHERE receipt_photo IS NOT NULL AND receipt_photo != ''")
+    suspend fun photoNames(): List<String>
 }

@@ -17,7 +17,13 @@ const FORM_LABEL = { GREEN: "Green", CURED: "Cured", DRIED: "Dried", OTHER: "Oth
 const TABLE_LABEL = { farmers: "Farmer", plots: "Plot", visits: "Visit", harvests: "Harvest", purchases: "Purchase", inspection_lots: "Inspection" };
 const PNG_TZ = "Pacific/Port_Moresby";
 
-const state = { me: null, map: null, mapLayer: null, mapControl: null, mapLoaded: false, tab: "overview" };
+const state = { me: null, features: {}, map: null, mapLayer: null, mapControl: null, mapLoaded: false, tab: "overview" };
+const ROLE_LABEL = { ADMIN: "Admin", REGISTRY: "Register staff", VIEWER: "Viewer (read only)", EXPORTER: "Exporter" };
+const CASE_TYPE_LABEL = {
+  UNLICENSED_TRADING: "Unlicensed trading", EXPIRED_LICENCE: "Expired licence", TAMPERED_PRODUCT: "Tampered product",
+  IMMATURE_HARVEST: "Immature harvest", BORDER_TRADE: "Border trade", UNDERPAYMENT: "Underpayment", OTHER: "Other",
+};
+const CASE_STATUS_LABEL = { OPEN: "Open", INVESTIGATING: "Investigating", ACTION_TAKEN: "Action taken", CLOSED: "Closed" };
 
 // ------------------------------------------------------------------ small helpers
 
@@ -58,9 +64,10 @@ const monthLabel = (ym) => {
 };
 
 async function api(path, options = {}) {
+  const raw = options.body instanceof Blob || options.body instanceof ArrayBuffer;
   const res = await fetch(path, {
     credentials: "same-origin",
-    headers: options.body ? { "Content-Type": "application/json" } : {},
+    headers: options.body && !raw ? { "Content-Type": "application/json" } : {},
     ...options,
   });
   if (res.status === 401 && !path.startsWith("api/auth/login")) {
@@ -70,6 +77,8 @@ async function api(path, options = {}) {
   if (!res.ok) {
     let detail = res.statusText;
     try { detail = (await res.json()).detail || detail; } catch (_) { /* not JSON */ }
+    if (Array.isArray(detail)) detail = detail.map((d) => String(d.msg).replace(/^Value error, /, "")).join("; ");
+    else if (detail && typeof detail === "object" && detail.message) detail = detail.message;
     throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
   }
   return res.status === 204 ? null : res.json();
@@ -147,17 +156,19 @@ function selectTab(name) {
   state.tab = name;
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
   document.querySelectorAll(".tab").forEach((s) => { s.hidden = s.id !== `tab-${name}`; });
+  // The period/province/crop filters only apply to the field-data tabs.
+  $(".filters").hidden = isExporter() || ["register", "returns", "phones", "staff"].includes(name);
   loadTab();
 }
+
+// Other scripts (register.js, returns.js, enforcement.js) add their tabs here.
+const tabLoaders = {};
 
 async function loadTab() {
   document.body.classList.add("loading");
   $("#loading").textContent = "Loading…";
   try {
-    if (state.tab === "overview") await loadOverview();
-    if (state.tab === "map") await loadMap();
-    if (state.tab === "phones") await loadPhones();
-    if (state.tab === "staff") await loadStaff();
+    if (tabLoaders[state.tab]) await tabLoaders[state.tab]();
     $("#loading").textContent = "";
   } catch (err) {
     if (err.message !== "signed out") $("#loading").textContent = "Could not load: " + err.message;
@@ -184,9 +195,10 @@ function tile(label, value, ...subs) {
 
 async function loadOverview() {
   const q = filterParams();
-  const [s, grades, districts, recent] = await Promise.all([
+  const [s, grades, districts, recent, lots] = await Promise.all([
     api(`api/dashboard/summary?${q}`), api(`api/dashboard/grades?${q}`),
     api(`api/dashboard/districts?${q}`), api(`api/dashboard/recent-purchases?${q}`),
+    api(`api/dashboard/recent-inspections?${q}`),
   ]);
   const f = s.farmers, pl = s.plots, v = s.visits, pu = s.purchases, ins = s.inspections, sy = s.sync;
   $("#tiles").replaceChildren(
@@ -199,6 +211,7 @@ async function loadOverview() {
     tile("Lots inspected", num(ins.total), `${num(ins.kg, 0)} kg · ${pct(ins.rejected, ins.total)} rejected`,
       `${num(ins.overridden)} grades changed from the app's suggestion`),
     syncTile(sy),
+    registerTile(s.register),
   );
 
   renderGrades(grades.rows);
@@ -216,7 +229,18 @@ async function loadOverview() {
     { label: "Grade", value: (r) => GRADE_LABEL[r.grade || "UNGRADED"] }, { label: "kg", num: true, value: (r) => num(r.quantity_kg, 2) },
     { label: "Per kg", num: true, value: (r) => kina(r.price_per_kg_toea) }, { label: "Total", num: true, value: (r) => kina(r.total_toea) },
     { label: "Place", value: (r) => r.location_name || "–" }, { label: "Officer", value: (r) => r.officer },
+    { label: "Receipt", value: (r) => (r.receipt_photo ? photoLink(r.receipt_photo, "Photo") : "–") },
   ], recent.rows, "No purchases in this period."));
+  $("#inspection-table").replaceChildren(table([
+    { label: "Date", value: (r) => date(r.inspection_date) }, { label: "Lot", value: (r) => r.lot_code },
+    { label: "Seller", value: (r) => r.seller_name || "–" },
+    { label: "Crop", value: (r) => `${COMMODITY_LABEL[r.commodity] || r.commodity}, ${(FORM_LABEL[r.form] || r.form).toLowerCase()}` },
+    { label: "kg", num: true, value: (r) => num(r.weight_kg, 1) },
+    { label: "Moisture", num: true, value: (r) => (r.moisture_pct == null ? "–" : num(r.moisture_pct, 1) + "%") },
+    { label: "Grade", value: (r) => GRADE_LABEL[r.grade] + (r.suggested_grade && r.suggested_grade !== r.grade ? ` (app said ${GRADE_LABEL[r.suggested_grade]})` : "") },
+    { label: "Photos", value: (r) => photoLinks(r.photos, r.photos_taken) },
+    { label: "Inspector", value: (r) => r.officer },
+  ], lots.rows, "No inspections in this period."));
   await loadPrices();
 }
 
@@ -225,7 +249,25 @@ function syncTile(sy) {
     ? el("span", { class: "warn" }, `${num(sy.open_conflicts)} upload conflicts to review`)
     : "No upload conflicts";
   return tile("Phones uploading", num(sy.devices), `${num(sy.officers)} officers · last upload ${sy.last_upload ? dateTime(sy.last_upload) : "never"}`,
-    el("span", {}, conflicts));
+    `${num(sy.photos)} photos received`, el("span", {}, conflicts));
+}
+
+function registerTile(r) {
+  const cases = r.open_cases ? el("span", { class: "warn" }, `${num(r.open_cases)} open compliance cases`) : "No open compliance cases";
+  return tile("Licences in force", num(r.active_licences), `${num(r.businesses)} businesses registered`,
+    `${num(r.expiring_60_days)} expire within 60 days · ${num(r.applications)} applications waiting`, el("span", {}, cases));
+}
+
+// Photos open in a new tab; the server only serves ones that finished uploading.
+function photoLink(name, label) {
+  return el("a", { href: `api/photos/${encodeURIComponent(name)}`, target: "_blank", rel: "noopener" }, label);
+}
+function photoLinks(names, taken) {
+  const parts = [];
+  (names || []).forEach((n, i) => { if (i) parts.push(" "); parts.push(photoLink(n, `${i + 1}`)); });
+  const waiting = (taken == null ? 0 : taken) - (names || []).length;
+  if (waiting > 0) parts.push(` ${waiting} still on phone`);
+  return parts.length ? el("span", {}, parts) : "–";
 }
 
 // ------------------------------------------------------------------ price chart (lines, one per grade)
@@ -386,20 +428,26 @@ async function loadMap() {
   }
   setTimeout(() => state.map.invalidateSize(), 0);
   if (state.mapLoaded) return;
-  const fc = await api(`api/dashboard/map?${filterParams()}`);
+  const days = $("#f-days").value;
+  const [fc, cases] = await Promise.all([api(`api/dashboard/map?${filterParams()}`),
+    api(`api/cases/map${days ? "?days=" + days : ""}`)]);
+  fc.features.push(...cases.features);
   if (state.mapLayer) { state.mapLayer.remove(); state.mapControl.remove(); }
-  const plotColor = cssVar("--series-1"), buyColor = cssVar("--series-2"), ring = cssVar("--surface-1");
+  const plotColor = cssVar("--series-1"), buyColor = cssVar("--series-2"), caseColor = cssVar("--series-5"), ring = cssVar("--surface-1");
   const layerOf = (name) => L.geoJSON({ type: "FeatureCollection", features: fc.features.filter((f) => f.properties.layer === name) }, {
     style: () => ({ color: plotColor, weight: 2, fillOpacity: 0.15 }),
     pointToLayer: (f, latlng) => L.circleMarker(latlng, {
-      radius: 6, weight: 2, color: ring, fillOpacity: 0.95, fillColor: name === "purchase" ? buyColor : plotColor,
+      radius: 6, weight: 2, color: ring, fillOpacity: 0.95,
+      fillColor: name === "purchase" ? buyColor : name === "case" ? caseColor : plotColor,
     }),
     onEachFeature: (f, layer) => layer.bindPopup(() => popupFor(f.properties)),
   });
   const plots = L.featureGroup([layerOf("boundary"), layerOf("plot")]);
   const buys = layerOf("purchase");
-  state.mapLayer = L.featureGroup([plots, buys]).addTo(state.map);
-  state.mapControl = L.control.layers(null, { "Plots": plots, "Purchases": buys }, { collapsed: false }).addTo(state.map);
+  const caseLayer = layerOf("case");
+  state.mapLayer = L.featureGroup([plots, buys, caseLayer]).addTo(state.map);
+  state.mapControl = L.control.layers(null, { "Plots": plots, "Purchases": buys, "Compliance cases": caseLayer },
+    { collapsed: false }).addTo(state.map);
   // Toggling a layer off removes it from the group on the map, not from mapLayer bookkeeping.
   const bounds = state.mapLayer.getBounds();
   if (bounds.isValid()) state.map.fitBounds(bounds.pad(0.2), { maxZoom: 13 });
@@ -408,6 +456,11 @@ async function loadMap() {
 
 function popupFor(p) {
   const line = (label, value) => el("div", {}, el("b", {}, label + ": "), value == null ? "–" : String(value));
+  if (p.layer === "case") {
+    return el("div", {}, el("strong", {}, CASE_TYPE_LABEL[p.case_type] || p.case_type),
+      line("Date", date(p.case_date)), line("Business", p.business_name), line("Place", p.location_name),
+      line("Status", CASE_STATUS_LABEL[p.status] || p.status));
+  }
   if (p.layer === "purchase") {
     return el("div", {}, el("strong", {}, "Purchase"),
       line("Date", date(p.purchase_date)), line("Buyer", p.buyer_name), line("Seller", p.seller_name),
@@ -425,6 +478,9 @@ function popupFor(p) {
 // ------------------------------------------------------------------ phones and conflicts
 
 const isAdmin = () => state.me && state.me.role === "ADMIN";
+const isRegistry = () => state.me && (state.me.role === "ADMIN" || state.me.role === "REGISTRY");
+const isExporter = () => state.me && state.me.role === "EXPORTER";
+const areaText = (a) => (a.district ? `${a.province} / ${a.district}` : a.province);
 
 async function loadPhones() {
   const [devices, conflicts] = await Promise.all([api("api/admin/devices"), api("api/admin/conflicts")]);
@@ -432,6 +488,10 @@ async function loadPhones() {
     { label: "Phone", value: (r) => r.label }, { label: "Install ID", value: (r) => r.id.slice(0, 8) },
     { label: "Connected", value: (r) => date(r.enrolled_at) }, { label: "Last upload", value: (r) => dateTime(r.last_seen_at) },
     { label: "Officers", num: true, value: (r) => num(r.officers) }, { label: "Open conflicts", num: true, value: (r) => num(r.open_conflicts) },
+    { label: "Downloads farmers for", wrap: true, value: (r) => el("span", {},
+      r.areas.length ? r.areas.map(areaText).join("; ") : el("span", { class: "muted" }, "No areas"),
+      isAdmin() && !r.revoked_at ? el("button", { class: "link", onclick: () => editAreas(r) }, "Change") : null) },
+    { label: "Last download", value: (r) => dateTime(r.last_pull_at) },
     { label: "", value: (r) => (r.revoked_at ? `Revoked ${date(r.revoked_at)}` : isAdmin()
       ? el("button", { class: "danger", onclick: () => revoke(r) }, "Revoke") : "") },
   ], devices.map((d) => ({ ...d, __class: d.revoked_at ? "revoked" : null })), "No phones connected yet."));
@@ -444,6 +504,29 @@ async function loadPhones() {
     { label: "Detail", wrap: true, value: (r) => r.detail },
     { label: "", value: (r) => (isAdmin() ? el("button", { class: "link", onclick: () => resolve(r) }, "Mark reviewed") : "") },
   ], conflicts, "No open conflicts."));
+}
+
+// One area per line: "East Sepik" for a whole province, "East Sepik / Wewak" for one district.
+function editAreas(device) {
+  const dlg = $("#areas-dialog");
+  const form = dlg.querySelector("form");
+  dlg.querySelector(".dlg-title").textContent = `Areas for ${device.label}`;
+  form.areas.value = device.areas.map(areaText).join("\n");
+  $("#areas-error").textContent = "";
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (e.submitter && e.submitter.value === "cancel") { dlg.close(); return; }
+    const areas = form.areas.value.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+      const [province, district] = l.split("/").map((x) => x.trim());
+      return { province, district: district || null };
+    });
+    try {
+      await api(`api/admin/devices/${encodeURIComponent(device.id)}/areas`, { method: "PUT", body: JSON.stringify({ areas }) });
+      dlg.close();
+      loadPhones();
+    } catch (err) { $("#areas-error").textContent = err.message; }
+  };
+  dlg.showModal();
 }
 
 async function revoke(device) {
@@ -476,14 +559,31 @@ $("#code-form").addEventListener("submit", async (e) => {
 // ------------------------------------------------------------------ staff
 
 async function loadStaff() {
-  const staff = await api("api/admin/staff");
+  const [staff, exporters] = await Promise.all([api("api/admin/staff"), api("api/register/businesses?kind=EXPORTER")]);
   $("#staff-table").replaceChildren(table([
     { label: "Name", value: (r) => r.display_name }, { label: "Email", value: (r) => r.email },
-    { label: "Role", value: (r) => (r.role === "ADMIN" ? "Admin" : "Viewer") },
+    { label: "Role", value: (r) => ROLE_LABEL[r.role] || r.role }, { label: "Business", value: (r) => r.business_name || "–" },
     { label: "Status", value: (r) => (r.active ? "Active" : "Deactivated") }, { label: "Added", value: (r) => date(r.created_at) },
-    { label: "", value: (r) => (r.active && r.id !== state.me.id
-      ? el("button", { class: "danger", onclick: () => deactivate(r) }, "Deactivate") : "") },
+    { label: "", value: (r) => (r.active ? el("span", {},
+      el("button", { class: "link", onclick: () => setPassword(r) }, "Set password"),
+      r.id !== state.me.id ? el("button", { class: "danger", onclick: () => deactivate(r) }, "Deactivate") : null) : "") },
   ], staff));
+  $("#staff-business").replaceChildren(
+    el("option", { value: "" }, exporters.length ? "Choose the exporter" : "Register the exporter first"),
+    ...exporters.map((b) => el("option", { value: b.id }, b.name)));
+}
+
+$("#staff-form").elements.role.addEventListener("change", (e) => {
+  $("#staff-business-label").hidden = e.target.value !== "EXPORTER";
+});
+
+async function setPassword(user) {
+  const pw = window.prompt(`New temporary password for ${user.display_name} (at least 10 characters). They will be signed out.`);
+  if (!pw) return;
+  try {
+    await api(`api/admin/staff/${user.id}/password`, { method: "POST", body: JSON.stringify({ password: pw }) });
+    $("#staff-msg").textContent = `Password changed for ${user.email}. Give it to them in person.`;
+  } catch (err) { $("#staff-msg").textContent = err.message; }
 }
 
 async function deactivate(user) {
@@ -495,23 +595,33 @@ async function deactivate(user) {
 $("#staff-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target));
+  if (f.role !== "EXPORTER") delete f.business_id;
   try {
     await api("api/admin/staff", { method: "POST", body: JSON.stringify(f) });
     $("#staff-msg").textContent = `Added ${f.email}. Give them the temporary password in person.`;
     e.target.reset();
+    $("#staff-business-label").hidden = true;
     loadStaff();
   } catch (err) {
     $("#staff-msg").textContent = err.message;
   }
 });
 
+Object.assign(tabLoaders, { overview: loadOverview, map: loadMap, phones: loadPhones, staff: loadStaff });
+
 // ------------------------------------------------------------------ start
 
 async function start() {
   $("#login-view").hidden = true;
   $("#app-view").hidden = false;
-  $("#user-name").textContent = state.me.display_name;
+  $("#user-name").textContent = state.me.display_name + (state.me.business_name ? ` (${state.me.business_name})` : "");
   document.querySelectorAll("[data-admin]").forEach((n) => { n.hidden = !isAdmin(); });
+  document.querySelectorAll("[data-registry]").forEach((n) => { n.hidden = !isRegistry(); });
+  state.features = await api("api/auth/features");
+  document.querySelectorAll("[data-levy]").forEach((n) => { n.hidden = !state.features.levy_enabled; });
+  // An exporter's login sees its own export returns and nothing else.
+  document.querySelectorAll(".tabs button").forEach((b) => { b.hidden = isExporter() ? b.dataset.tab !== "returns" : b.hasAttribute("data-admin") && !isAdmin(); });
+  if (isExporter()) { selectTab("returns"); return; }
   const f = await api("api/dashboard/filters");
   const fill = (sel, values, labels, keepFirst) => {
     const s = $(sel);
@@ -525,11 +635,13 @@ async function start() {
   selectTab("overview");
 }
 
-(async () => {
+// Runs once every script has loaded, so register.js, returns.js and enforcement.js have added their tabs.
+window.addEventListener("DOMContentLoaded", async () => {
   try {
     state.me = await api("api/auth/me");
-    await start();
   } catch (_) {
     showLogin();
+    return;
   }
-})();
+  await start().catch((err) => { $("#loading").textContent = "Could not load: " + err.message; });
+});

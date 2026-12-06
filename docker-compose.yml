@@ -38,6 +38,12 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      PUBLIC_REGISTER: ${PUBLIC_REGISTER:-false}
+      LEVY_ENABLED: ${LEVY_ENABLED:-false}
+      LEVY_RATE_TOEA_PER_KG: ${LEVY_RATE_TOEA_PER_KG:-}
+      RETURN_DUE_DAY: ${RETURN_DUE_DAY:-15}
+    volumes:
+      - app-data:/data     # photos from phones and export return documents: back this up
     ports:
       - "${API_PORT:-8000}:8000"
 
@@ -57,4 +63,5 @@ services:
 
 volumes:
   db-data:
+  app-data:
   caddy-data:

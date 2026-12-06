@@ -32,4 +32,8 @@ interface InspectionDao {
 
     @Query("SELECT COUNT(*) FROM inspection_lots WHERE sync_status = 'CONFLICT'")
     fun conflictCount(): Flow<Int>
+
+    /** Raw '|'-joined photo lists; split by the caller. */
+    @Query("SELECT photos FROM inspection_lots WHERE photos != ''")
+    suspend fun photoLists(): List<String>
 }

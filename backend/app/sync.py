@@ -56,6 +56,8 @@ def _upsert_sql(table: str, columns: list[str], boundary: bool) -> str:
         insert_cols.append("boundary_geom")
         values.append("ST_GeomFromText(%(boundary_wkt)s, 4326)")
     updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in insert_cols if c != "id")
+    # Marks the row for phones pulling changes (see pull.py).
+    updates += ", server_xid = pg_current_xact_id()"
     return (
         f"INSERT INTO {table} ({', '.join(insert_cols)}, received_at) "
         f"VALUES ({', '.join(values)}, now()) "

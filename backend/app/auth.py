@@ -40,20 +40,36 @@ Conn = Annotated[object, Depends(get_conn)]
 # ------------------------------------------------------------------ staff
 
 
+BOARD_ROLES = ("ADMIN", "REGISTRY", "VIEWER")
+
+
 class StaffUser(BaseModel):
     id: uuid.UUID
     email: str
     display_name: str
     role: str
+    # Set only for EXPORTER accounts: the business whose returns they may see and submit.
+    business_id: uuid.UUID | None = None
+    business_name: str | None = None
+
+    @property
+    def is_board(self) -> bool:
+        return self.role in BOARD_ROLES
+
+    @property
+    def can_edit_register(self) -> bool:
+        return self.role in ("ADMIN", "REGISTRY")
 
 
-def current_staff(request: Request, conn: Conn) -> StaffUser:
+def current_user(request: Request, conn: Conn) -> StaffUser:
+    """Anyone signed in to the dashboard, Board staff or an exporter."""
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in")
     row = conn.execute(
-        "SELECT u.id, u.email, u.display_name, u.role FROM staff_sessions s"
-        " JOIN staff_users u ON u.id = s.user_id"
+        "SELECT u.id, u.email, u.display_name, u.role, u.business_id, b.name AS business_name"
+        " FROM staff_sessions s JOIN staff_users u ON u.id = s.user_id"
+        " LEFT JOIN businesses b ON b.id = u.business_id"
         " WHERE s.token_hash = %s AND s.expires_at > now() AND u.active",
         (token_hash(token),),
     ).fetchone()
@@ -62,13 +78,28 @@ def current_staff(request: Request, conn: Conn) -> StaffUser:
     return StaffUser(**row)
 
 
+def current_staff(user: Annotated[StaffUser, Depends(current_user)]) -> StaffUser:
+    """Board staff only. Exporter accounts never reach field data, phones or other businesses."""
+    if not user.is_board:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Board staff only")
+    return user
+
+
+def require_registry(user: Annotated[StaffUser, Depends(current_staff)]) -> StaffUser:
+    if not user.can_edit_register:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Register staff only")
+    return user
+
+
 def require_admin(user: Annotated[StaffUser, Depends(current_staff)]) -> StaffUser:
     if user.role != "ADMIN":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Admins only")
     return user
 
 
+AnyUser = Annotated[StaffUser, Depends(current_user)]
 Staff = Annotated[StaffUser, Depends(current_staff)]
+Registry = Annotated[StaffUser, Depends(require_registry)]
 Admin = Annotated[StaffUser, Depends(require_admin)]
 
 
@@ -82,8 +113,9 @@ def login(body: LoginIn, request: Request, response: Response, conn: Conn) -> St
     if not login_limiter.allow(_client_ip(request)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts, try again later")
     row = conn.execute(
-        "SELECT id, email, display_name, role, password_hash FROM staff_users"
-        " WHERE lower(email) = lower(%s) AND active",
+        "SELECT u.id, u.email, u.display_name, u.role, u.password_hash, u.business_id, b.name AS business_name"
+        " FROM staff_users u LEFT JOIN businesses b ON b.id = u.business_id"
+        " WHERE lower(u.email) = lower(%s) AND u.active",
         (body.email.strip(),),
     ).fetchone()
     if row is None or not verify_password(body.password, row["password_hash"]):
@@ -101,7 +133,7 @@ def login(body: LoginIn, request: Request, response: Response, conn: Conn) -> St
         SESSION_COOKIE, token, max_age=settings.session_hours * 3600, httponly=True,
         secure=settings.cookie_secure, samesite="strict", path="/",
     )
-    return StaffUser(**{k: row[k] for k in ("id", "email", "display_name", "role")})
+    return StaffUser(**{k: v for k, v in row.items() if k != "password_hash"})
 
 
 @router.post("/api/auth/logout", status_code=204)
@@ -113,17 +145,26 @@ def logout(request: Request, response: Response, conn: Conn) -> None:
 
 
 @router.get("/api/auth/me")
-def me(user: Staff) -> StaffUser:
+def me(user: AnyUser) -> StaffUser:
     return user
 
 
-def create_staff_user(conn, email: str, display_name: str, password: str, role: str) -> uuid.UUID:
+@router.get("/api/auth/features")
+def features(request: Request, _: AnyUser) -> dict:
+    """Which optional parts of the dashboard are switched on."""
+    s = request.app.state.settings
+    return {"levy_enabled": s.levy_enabled, "public_register": s.public_register}
+
+
+def create_staff_user(conn, email: str, display_name: str, password: str, role: str,
+                      business_id: uuid.UUID | None = None) -> uuid.UUID:
     if len(password) < 10:
         raise ValueError("Password must be at least 10 characters")
     user_id = uuid.uuid4()
     conn.execute(
-        "INSERT INTO staff_users (id, email, display_name, password_hash, role) VALUES (%s, %s, %s, %s, %s)",
-        (user_id, email.strip().lower(), display_name.strip(), hash_password(password), role),
+        "INSERT INTO staff_users (id, email, display_name, password_hash, role, business_id)"
+        " VALUES (%s, %s, %s, %s, %s, %s)",
+        (user_id, email.strip().lower(), display_name.strip(), hash_password(password), role, business_id),
     )
     return user_id
 
