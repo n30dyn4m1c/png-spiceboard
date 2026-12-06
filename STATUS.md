@@ -5,8 +5,9 @@
 |---|---|---|---|
 | #1 | `phase1-field-app` | 2026-12-06 | Offline-first Android app |
 | #2 | `phase2-sync-dashboard` | 2026-12-06 | Sync server, dashboard, app upload |
+| #4 | `phase3-licensing-returns` | 2026-12-06 | Phase 3 server and dashboard; app side partial |
 
-PR #3 (handover docs) is merged too. Phase 3 is open as PR #4 (see below).
+PR #3 (handover docs) is merged too.
 
 ## CI on main
 Both workflows green on the PR #2 merge commit: **Android build** (unit tests + debug APK
@@ -24,26 +25,24 @@ purchases, vanilla inspections with lot codes. SQLCipher DB, English and Tok Pis
 Enrolment, `POST /api/v1/sync/push`, conflict review, staff accounts, dashboard (summary,
 prices, grades, districts, map, recent purchases), CSV exports, Compose deploy.
 
-## Phase 3: work in progress, PR #4 (not merged)
-A separate Claude session (2026-12-06, 04:02 to 04:24 UTC) worked on Phase 3: close the Phase 2 gaps,
-then plan modules 6 (licensing), 7 (export returns) and 8 (enforcement). By its last progress report it had
-written:
+## Phase 3: server and dashboard merged (PR #4); app side is the next task
+PR #4 was squash-merged on 2026-12-06 with CI green (Android build, backend tests, Compose smoke).
 - Server: resumable chunked photo upload; pull of farmers, plots and the licence register to phones by area
 - Server: buyer/exporter register, licences, expiry alerts, unlicensed-buyer check
-- Server: monthly export returns, exporter logins, reconciliation; levy behind a flag, off
-- Server: compliance cases from the field and case review; 42 server tests passing locally
-- Dashboard pages for licences, returns and enforcement
-- App side unfinished: entities, DAOs and `LicenceCheck` are in; AppDatabase v2 migration, sync
-  (pull, cases, photo upload), incident and licence-check screens, and strings are not
+- Server: monthly export returns, exporter logins, reconciliation; levy behind `LEVY_ENABLED`, off
+- Server: compliance cases from the field and case review; 42 backend tests
+- Dashboard: Licences, Export returns and Enforcement tabs; REGISTRY and EXPORTER roles
 
-It is pushed as branch `phase3-licensing-returns`, open PR #4, marked WIP. Read that PR's description
-for what is unfinished before continuing it.
+**Next task (Android):** entities, DAOs and `LicenceCheck` are in but not wired up. Still to do:
+AppDatabase v2 with a manual `MIGRATION_1_2` and a migration test; SyncJson/RemoteApi for pull,
+compliance cases and photo upload; a photo uploader; the pull loop and merge rule in SyncRepository;
+incident report and licence check screens; English and Tok Pisin strings; version bump.
+PR #4's description has the details.
 
 ## Not built (from README section 7 and backend/README section 7)
-- Photo upload (records carry file names; files stay on the phone)
-- Pull to phones (upload-only)
+- Photo upload and pull to phones: server side done, app side not yet
 - QR image rendering and label printing
-- Licensing, levy and export-return modules
+- Levy (built but off until the Board confirms it)
 - Offline map tiles, map-based plot editing
 - Edit/delete for visits, purchases, inspections (farmers are editable)
 - Supervisor PIN reset, officer deactivation, role-limited screens
@@ -62,4 +61,4 @@ for what is unfinished before continuing it.
 - Native-speaker review of Tok Pisin strings.
 - Authoritative LLG/ward lists and any existing farmer ID scheme.
 - Consent wording approval; own vs shared phones; pilot phone models; label printer.
-- Phase 3 (PR #4): finish the app side, get CI green, then review and merge.
+- Current licence fees and the Spice Industry Act review (levy).
