@@ -9,3 +9,9 @@
 .externalNativeBuild/
 .cxx/
 *.keystore
+
+# Server secrets
+.env
+backend/.venv/
+__pycache__/
+.pytest_cache/

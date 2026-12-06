@@ -18,6 +18,7 @@ import pg.spiceboard.field.ui.inspection.InspectionFormScreen
 import pg.spiceboard.field.ui.plot.PlotFormScreen
 import pg.spiceboard.field.ui.purchase.PurchaseFormScreen
 import pg.spiceboard.field.ui.records.RecordsScreen
+import pg.spiceboard.field.ui.sync.ServerSetupScreen
 import pg.spiceboard.field.ui.visit.VisitFormScreen
 
 /** Route names. Optional farmerId lets any form open pre-linked to a farmer. */
@@ -33,6 +34,7 @@ object Routes {
     const val INSPECTION_FORM = "inspection_form?farmerId={farmerId}"
     const val RECORDS = "records"
     const val ADD_OFFICER = "add_officer"
+    const val SERVER_SETUP = "server_setup"
 
     fun farmerDetail(id: String) = "farmer/$id"
     fun farmerForm(id: String? = null) = if (id == null) "farmer_form" else "farmer_form?farmerId=$id"
@@ -84,5 +86,6 @@ fun AppNavHost(user: User, nav: NavHostController = rememberNavController()) {
         composable(Routes.INSPECTION_FORM, optionalFarmerArg) { InspectionFormScreen(onBack = back, onSaved = back) }
         composable(Routes.RECORDS) { RecordsScreen(onBack = back, onOpenFarmer = { nav.navigate(Routes.farmerDetail(it)) }) }
         composable(Routes.ADD_OFFICER) { OfficerSetupScreen(firstRun = false, onDone = back, onBack = back) }
+        composable(Routes.SERVER_SETUP) { ServerSetupScreen(onBack = back) }
     }
 }

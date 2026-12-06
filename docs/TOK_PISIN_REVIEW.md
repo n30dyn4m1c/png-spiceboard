@@ -128,7 +128,7 @@ all validation messages (`err_*`).
 | `sync_pending` | %1$d records waiting to upload | %1$d rekot i wet long go | |
 | `sync_safe_on_phone` | Records are safe on this phone until they upload. | Ol rekot i stap gut long fon inap long ol i go. | |
 | `sync_never` | Not uploaded yet | I no go yet | |
-| `sync_not_configured` | Server not set up yet (Phase 2) | Seva i no redi yet (Phase 2) | |
+| `sync_not_configured` | Not connected to a server yet | I no konek long seva yet | |
 | `sync_nothing` | Nothing to upload | Nogat samting long salim | |
 | `sync_success` | Upload worked | Salim i orait | |
 | `sync_failed` | Upload failed; will retry | Salim i no wok; bai traim gen | |
@@ -247,3 +247,22 @@ all validation messages (`err_*`).
 | `inspection_suggested_hint` | A guide only. You decide the final grade. Thresholds are provisional until the Board confirms its standard. | Em gaid tasol. Yu yet makim las grade. Ol mak i no pinis yet inap Bod i strongim standet. | |
 | `inspection_final_grade` | Final grade | Las grade | |
 | `records_none` | Nothing recorded yet | I no gat rekot yet | |
+| `menu_server` | Server connection | Konek long seva | |
+| `sync_not_enrolled` | This phone may not upload any more. Ask for a new connection code. | Dispela fon i no inap salim moa. Askim nupela kod bilong konek. | |
+| `sync_conflicts` | %1$d records need checking by a supervisor | %1$d rekot i mas kisim sekim long bosman | |
+| `sync_connect` | Connect to server | Konekim long seva | |
+| `server_title` | Server connection | Konek long seva | |
+| `server_intro` | Ask your supervisor for the server address and a one-time connection code from the Board dashboard. You only do this once per phone. | Askim bosman long adres bilong seva na wanpela kod bilong konek long dasbod bilong Bod. Yu mekim dispela wanpela taim tasol long wanpela fon. | |
+| `server_url` | Server address | Adres bilong seva | |
+| `server_code` | Connection code | Kod bilong konek | |
+| `server_phone_name` | Name for this phone (optional) | Nem bilong dispela fon (sapos yu laik) | |
+| `server_connect` | Connect | Konekim | |
+| `server_busy` | Connecting… | I wok long konek… | |
+| `server_connected` | Connected to %1$s as "%2$s" | I konek pinis long %1$s olsem "%2$s" | |
+| `server_disconnect` | Disconnect this phone | Rausim konek bilong dispela fon | |
+| `server_disconnect_confirm` | Stop uploading from this phone? Records stay on the phone. To connect again you will need a new code. | Stopim salim long dispela fon? Ol rekot i stap yet long fon. Bilong konek gen, yu mas kisim nupela kod. | |
+| `server_reconnect_hint` | To move this phone to another server, enter the new address and a new code below. | Bilong senisim seva, raitim nupela adres na nupela kod long hia. | |
+| `server_err_url` | Enter an address that starts with https:// | Raitim adres i stat long https:// | |
+| `server_err_code` | The code is wrong, already used or too old. Ask for a new one. | Kod i no stret, o i yusim pinis, o em i lapun tumas. Askim nupela kod. | |
+| `server_err_network` | Could not reach the server. Check the address and your signal. | I no inap painim seva. Sekim adres na signal. | |
+| `server_err_server` | The server had a problem (%1$d). Try again later. | Seva i gat hevi (%1$d). Traim gen bihain. | |

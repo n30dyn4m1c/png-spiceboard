@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spice Board dashboard</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Sign in -->
+  <main id="login-view" class="login" hidden>
+    <form id="login-form" class="card login-card">
+      <h1>Spice Board dashboard</h1>
+      <p class="muted">PNG Spice Industry Board: field data from extension officers and inspectors.</p>
+      <label>Email <input name="email" type="email" autocomplete="username" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <p id="login-error" class="error" role="alert"></p>
+      <button type="submit" class="primary">Sign in</button>
+    </form>
+  </main>
+
+  <!-- Signed in -->
+  <div id="app-view" hidden>
+    <header class="topbar">
+      <div class="brand">Spice Board dashboard</div>
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
+        <button role="tab" data-tab="map">Map</button>
+        <button role="tab" data-tab="phones">Phones &amp; sync</button>
+        <button role="tab" data-tab="staff" data-admin>Staff</button>
+      </nav>
+      <div class="user"><span id="user-name"></span> <button id="logout" class="link">Sign out</button></div>
+    </header>
+
+    <!-- Filters scope every figure below them. -->
+    <section class="filters" aria-label="Filters">
+      <label>Period
+        <select id="f-days">
+          <option value="30">Last 30 days</option>
+          <option value="90">Last 90 days</option>
+          <option value="365" selected>Last 12 months</option>
+          <option value="">All time</option>
+        </select>
+      </label>
+      <label>Province <select id="f-province"><option value="">All provinces</option></select></label>
+      <label>Crop <select id="f-commodity"><option value="">All crops</option></select></label>
+      <span id="loading" class="muted" aria-live="polite"></span>
+    </section>
+
+    <main>
+      <!-- Overview -->
+      <section id="tab-overview" class="tab">
+        <div class="tiles" id="tiles"></div>
+
+        <div class="grid2">
+          <article class="card">
+            <header class="card-head">
+              <h2>Farm-gate price per kg, by grade</h2>
+              <div class="card-tools">
+                <label>Crop <select id="price-commodity"></select></label>
+                <label>State
+                  <select id="price-form">
+                    <option value="GREEN">Green</option>
+                    <option value="CURED">Cured</option>
+                    <option value="DRIED">Dried</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                </label>
+                <button class="link" data-toggle-table="price">Table</button>
+              </div>
+            </header>
+            <p class="muted small">Monthly average weighted by kilograms bought (Kina). Hover for every grade in a month.</p>
+            <div id="price-chart" class="chart"></div>
+            <div id="price-table" class="table-wrap" hidden></div>
+          </article>
+
+          <article class="card">
+            <header class="card-head">
+              <h2>Inspection grades</h2>
+              <div class="card-tools"><button class="link" data-toggle-table="grade">Table</button></div>
+            </header>
+            <p class="muted small">Lots inspected in the period. Grade thresholds are provisional until the Board confirms its standard.</p>
+            <div id="grade-chart" class="chart"></div>
+            <div id="grade-table" class="table-wrap" hidden></div>
+          </article>
+        </div>
+
+        <article class="card">
+          <header class="card-head"><h2>By district</h2></header>
+          <div id="district-table" class="table-wrap"></div>
+        </article>
+
+        <article class="card">
+          <header class="card-head">
+            <h2>Recent purchases</h2>
+            <div class="card-tools exports">
+              Download CSV:
+              <a href="api/export/farmers.csv">farmers</a>
+              <a href="api/export/plots.csv">plots</a>
+              <a href="api/export/visits.csv">visits</a>
+              <a href="api/export/harvests.csv">harvests</a>
+              <a href="api/export/purchases.csv">purchases</a>
+              <a href="api/export/inspections.csv">inspections</a>
+            </div>
+          </header>
+          <div id="purchase-table" class="table-wrap"></div>
+        </article>
+      </section>
+
+      <!-- Map -->
+      <section id="tab-map" class="tab" hidden>
+        <article class="card">
+          <header class="card-head">
+            <h2>Plots and purchases</h2>
+            <div class="legend" id="map-legend">
+              <span><i class="dot plot"></i> Plot (outline where walked)</span>
+              <span><i class="dot purchase"></i> Purchase</span>
+            </div>
+          </header>
+          <div id="map"></div>
+          <p class="muted small">Map tiles © OpenStreetMap contributors. Plots without a GPS fix are not shown.</p>
+        </article>
+      </section>
+
+      <!-- Phones and sync -->
+      <section id="tab-phones" class="tab" hidden>
+        <article class="card" data-admin>
+          <header class="card-head"><h2>Connect a phone</h2></header>
+          <form id="code-form" class="inline-form">
+            <label>Phone or officer name <input name="label" required maxlength="200" placeholder="e.g. Wewak office phone 2"></label>
+            <button class="primary" type="submit">Make connection code</button>
+          </form>
+          <div id="code-result" class="code-result" hidden></div>
+          <p class="muted small">On the phone: menu, <b>Server connection</b>, enter this server's address and the code. Each code works once and expires after a week.</p>
+        </article>
+
+        <article class="card">
+          <header class="card-head"><h2>Phones</h2></header>
+          <div id="device-table" class="table-wrap"></div>
+        </article>
+
+        <article class="card">
+          <header class="card-head"><h2>Upload conflicts</h2></header>
+          <p class="muted small">Records the server did not accept. The server kept its own copy. To change the record, the officer edits it on the phone and it uploads again; then mark the conflict reviewed.</p>
+          <div id="conflict-table" class="table-wrap"></div>
+        </article>
+      </section>
+
+      <!-- Staff -->
+      <section id="tab-staff" class="tab" hidden>
+        <article class="card">
+          <header class="card-head"><h2>Dashboard accounts</h2></header>
+          <div id="staff-table" class="table-wrap"></div>
+        </article>
+        <article class="card">
+          <header class="card-head"><h2>Add an account</h2></header>
+          <form id="staff-form" class="inline-form">
+            <label>Name <input name="display_name" required maxlength="200"></label>
+            <label>Email <input name="email" type="email" required></label>
+            <label>Temporary password <input name="password" type="password" minlength="10" required autocomplete="new-password"></label>
+            <label>Role
+              <select name="role"><option value="VIEWER">Viewer (read only)</option><option value="ADMIN">Admin</option></select>
+            </label>
+            <button class="primary" type="submit">Add</button>
+          </form>
+          <p id="staff-msg" class="small" role="status"></p>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

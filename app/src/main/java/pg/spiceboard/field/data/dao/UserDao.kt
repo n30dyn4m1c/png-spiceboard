@@ -19,4 +19,8 @@ interface UserDao {
 
     @Query("SELECT COUNT(*) FROM users WHERE deleted = 0")
     suspend fun count(): Int
+
+    /** All officers, for the upload (name and role only are sent). */
+    @Query("SELECT * FROM users")
+    suspend fun all(): List<User>
 }

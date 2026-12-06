@@ -115,7 +115,7 @@
     <string name="sync_pending">%1$d records waiting to upload</string>
     <string name="sync_safe_on_phone">Records are safe on this phone until they upload.</string>
     <string name="sync_never">Not uploaded yet</string>
-    <string name="sync_not_configured">Server not set up yet (Phase 2)</string>
+    <string name="sync_not_configured">Not connected to a server yet</string>
     <string name="sync_nothing">Nothing to upload</string>
     <string name="sync_success">Upload worked</string>
     <string name="sync_failed">Upload failed; will retry</string>
@@ -234,4 +234,25 @@
     <string name="inspection_suggested_hint">A guide only. You decide the final grade. Thresholds are provisional until the Board confirms its standard.</string>
     <string name="inspection_final_grade">Final grade</string>
     <string name="records_none">Nothing recorded yet</string>
+
+    <!-- Phase 2: server connection -->
+    <string name="menu_server">Server connection</string>
+    <string name="sync_not_enrolled">This phone may not upload any more. Ask for a new connection code.</string>
+    <string name="sync_conflicts">%1$d records need checking by a supervisor</string>
+    <string name="sync_connect">Connect to server</string>
+    <string name="server_title">Server connection</string>
+    <string name="server_intro">Ask your supervisor for the server address and a one-time connection code from the Board dashboard. You only do this once per phone.</string>
+    <string name="server_url">Server address</string>
+    <string name="server_code">Connection code</string>
+    <string name="server_phone_name">Name for this phone (optional)</string>
+    <string name="server_connect">Connect</string>
+    <string name="server_busy">Connecting…</string>
+    <string name="server_connected">Connected to %1$s as \"%2$s\"</string>
+    <string name="server_disconnect">Disconnect this phone</string>
+    <string name="server_disconnect_confirm">Stop uploading from this phone? Records stay on the phone. To connect again you will need a new code.</string>
+    <string name="server_reconnect_hint">To move this phone to another server, enter the new address and a new code below.</string>
+    <string name="server_err_url">Enter an address that starts with https://</string>
+    <string name="server_err_code">The code is wrong, already used or too old. Ask for a new one.</string>
+    <string name="server_err_network">Could not reach the server. Check the address and your signal.</string>
+    <string name="server_err_server">The server had a problem (%1$d). Try again later.</string>
 </resources>

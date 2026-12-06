@@ -114,7 +114,7 @@
     <string name="sync_pending">%1$d rekot i wet long go</string>
     <string name="sync_safe_on_phone">Ol rekot i stap gut long fon inap long ol i go.</string>
     <string name="sync_never">I no go yet</string>
-    <string name="sync_not_configured">Seva i no redi yet (Phase 2)</string>
+    <string name="sync_not_configured">I no konek long seva yet</string>
     <string name="sync_nothing">Nogat samting long salim</string>
     <string name="sync_success">Salim i orait</string>
     <string name="sync_failed">Salim i no wok; bai traim gen</string>
@@ -233,4 +233,25 @@
     <string name="inspection_suggested_hint">Em gaid tasol. Yu yet makim las grade. Ol mak i no pinis yet inap Bod i strongim standet.</string>
     <string name="inspection_final_grade">Las grade</string>
     <string name="records_none">I no gat rekot yet</string>
+
+    <!-- Phase 2: server connection -->
+    <string name="menu_server">Konek long seva</string>
+    <string name="sync_not_enrolled">Dispela fon i no inap salim moa. Askim nupela kod bilong konek.</string>
+    <string name="sync_conflicts">%1$d rekot i mas kisim sekim long bosman</string>
+    <string name="sync_connect">Konekim long seva</string>
+    <string name="server_title">Konek long seva</string>
+    <string name="server_intro">Askim bosman long adres bilong seva na wanpela kod bilong konek long dasbod bilong Bod. Yu mekim dispela wanpela taim tasol long wanpela fon.</string>
+    <string name="server_url">Adres bilong seva</string>
+    <string name="server_code">Kod bilong konek</string>
+    <string name="server_phone_name">Nem bilong dispela fon (sapos yu laik)</string>
+    <string name="server_connect">Konekim</string>
+    <string name="server_busy">I wok long konek…</string>
+    <string name="server_connected">I konek pinis long %1$s olsem \"%2$s\"</string>
+    <string name="server_disconnect">Rausim konek bilong dispela fon</string>
+    <string name="server_disconnect_confirm">Stopim salim long dispela fon? Ol rekot i stap yet long fon. Bilong konek gen, yu mas kisim nupela kod.</string>
+    <string name="server_reconnect_hint">Bilong senisim seva, raitim nupela adres na nupela kod long hia.</string>
+    <string name="server_err_url">Raitim adres i stat long https://</string>
+    <string name="server_err_code">Kod i no stret, o i yusim pinis, o em i lapun tumas. Askim nupela kod.</string>
+    <string name="server_err_network">I no inap painim seva. Sekim adres na signal.</string>
+    <string name="server_err_server">Seva i gat hevi (%1$d). Traim gen bihain.</string>
 </resources>

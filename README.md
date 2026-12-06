@@ -1,4 +1,4 @@
-# Spice Board Field (Phase 1)
+# Spice Board Field (Phases 1 and 2)
 
 Offline-first Android app for PNG Spice Industry Board extension officers and quality
 inspectors in East and West Sepik. Phase 1 covers the core field work for the vanilla pilot:
@@ -10,8 +10,11 @@ inspectors in East and West Sepik. Phase 1 covers the core field work for the va
 5. **Vanilla quality inspections** (A–D or reject, with a QR-ready lot code)
 
 Everything is stored in an encrypted database on the phone and works with no signal for days.
-Upload to a server is wired in (WorkManager + a `RemoteApi` interface) but there is no
-server yet: that is Phase 2.
+**Phase 2** adds the central server in [`backend/`](backend/README.md): a sync API on
+PostgreSQL/PostGIS, the Board's web dashboard (`dashboard/`), and Docker Compose to run both
+anywhere. The app connects to it once with a code from the dashboard and then uploads in the
+background (WorkManager). See [backend/README.md](backend/README.md) for setup, sync rules and
+security.
 
 > **Build status.** The code was written in an environment that could not reach Google's Maven
 > repository or the Android SDK, so the first real compile happens in GitHub Actions
@@ -31,7 +34,7 @@ Compose screens  ──>  ViewModels (form state in SavedStateHandle)
                           │
                     RecordStamper (UUID, user, device, timestamps, version, sync status)
                           │
-   SyncWorker (WorkManager) ──> SyncRepository ──> RemoteApi (NoServerApi in Phase 1)
+   SyncWorker (WorkManager) ──> SyncRepository ──> RemoteApi (HttpRemoteApi ──> backend/)
 
    domain/  pure Kotlin, no Android: validation, money, geo, grading, lot codes, PIN hashing
    device/  GPS (fused provider, raw-GPS fallback), photos (system camera + compression), device ID
@@ -101,12 +104,21 @@ Notes:
 * **Topic codes are stored as text**, so codes the server adds later will not crash older app versions.
 * Photos are files in app storage. The database holds only their file names.
 
-### Sync contract (for the Phase 2 backend)
+### Sync contract
 
-`SyncRepository.syncOnce()` reads up to 200 `PENDING` rows per table and calls
-`RemoteApi.push(batch)`. The server answers with the `(table, id, version)` triples it stored. Each row
-is marked `SYNCED` **only if its version is unchanged**, so an edit made during an upload is
-never lost. `SyncWorker` runs every 6 h when there is a connection, and from the "Upload now" button.
+`SyncRepository.syncOnce()` reads up to 200 `PENDING` rows per table, adds the officers' names and
+roles (never PIN hashes) and calls `RemoteApi.push(batch)`; it repeats until nothing is pending (at
+most 20 rounds per run). `HttpRemoteApi` sends the batch as JSON (`SyncJson`: Room column names,
+epoch ms, enums by name) to `POST /api/v1/sync/push` with the phone's device token. The server
+answers with the `(table, id, version)` triples it **accepted** and those it parked as
+**conflicts**. A row is marked `SYNCED` or `CONFLICT` **only if its version is unchanged**, so an
+edit made during an upload is never lost; editing a `CONFLICT` row makes it `PENDING` again with a
+higher version. `SyncWorker` runs every 6 h when there is a connection, and from "Upload now".
+Server-side rules: [backend/README.md](backend/README.md#3-sync-rules).
+
+**Connecting a phone:** menu, **Server connection**, server address plus a one-time code from the
+dashboard. The device token is stored encrypted with its own Keystore key (`ServerConfigStore`).
+Release builds accept only `https://`; debug builds also allow `http://` for testing on a LAN.
 
 ## 3. Project structure
 
@@ -120,7 +132,8 @@ app/src/main/java/pg/spiceboard/field/
 │   ├── db/            AppDatabase (Room + SQLCipher), Converters, DatabaseKeyProvider (Keystore)
 │   └── repo/          AuthRepository, RecordStamper, Farmer/Activity/Trade repositories
 ├── device/            LocationService, PhotoStore, DeviceIdentity
-├── sync/              SyncRepository (+ RemoteApi, NoServerApi), SyncWorker + SyncScheduler
+├── sync/              SyncRepository (+ RemoteApi), HttpRemoteApi, SyncJson, ServerConfigStore,
+│                      SyncWorker + SyncScheduler
 └── ui/
     ├── AppRoot, AppNavHost (routes), LanguageToggle, Labels (enum → string), Format
     ├── components/    FormControls, GpsControls (pin + boundary walk), PhotoControls, FarmerPicker, SyncBadge
@@ -179,9 +192,9 @@ plot area 0.001–200 ha, birth year 1920 to (this year − 15), PNG phone forma
 
 | Item | Where it plugs in |
 |---|---|
-| Sync backend (Postgres/PostGIS API), photo upload, pulling records down | Implement `RemoteApi`; add a photo upload queue; add a pull endpoint and conflict handling (`CONFLICT` status exists) |
+| Photo upload, pulling records down to phones | Sync API and conflicts are done (Phase 2). Next: a photo upload queue and a pull endpoint |
 | QR code image and label printing | `lotCode` is already unique and short. Add ZXing to render it, and a Bluetooth printer later |
-| Dashboard and reports | Server side, from synced data |
+| Reports beyond the dashboard | `backend/app/dashboard_api.py`; the dashboard is in `dashboard/` |
 | Licensing, levy, export returns | New tables and modules on the same `RecordMeta` pattern |
 | Offline map tiles and map-based plot editing | Plot boundary is already stored as corner points |
 | Editing and deleting visits, purchases and inspections | Farmers are editable now. The others are create-only; `RecordStamper.touch` and soft delete are ready |
@@ -211,7 +224,9 @@ plot area 0.001–200 ha, birth year 1920 to (this year − 15), PNG phone forma
 2. Who issues the authoritative list of LLGs and wards, and is there a farmer ID scheme already (for
    example an NID or existing registry number) to store?
 3. Is the consent wording acceptable to the Board's legal adviser, and must it be recorded in Tok Pisin?
-4. Who will host the server and own the data (Board, DAL, or a contractor)? This decides the sync API.
+4. Who will host the server and own the data (Board, DAL, or a contractor)? The Phase 2 server is
+   hosting-neutral (Docker Compose), but the Board must decide where it runs, who may see farmer
+   data, and the backup policy.
 5. Will officers have their own phones, or share them? This changes the login and session design.
 6. Should buyers' licence numbers be validated against a licence list on the phone?
 7. Which phone models will the pilot use? Test on those before training.
@@ -222,5 +237,6 @@ plot area 0.001–200 ha, birth year 1920 to (this year − 15), PNG phone forma
 1. Open in Android Studio, fix any compile issues, run on a 2 GB test phone.
 2. Native-speaker review of Tok Pisin (`docs/TOK_PISIN_REVIEW.md`), then a short usability test with 3–5 officers.
 3. Confirm grading thresholds and district/LLG lists with the Board.
-4. Build the Phase 2 sync API and photo upload; add instrumented tests for the four main flows.
+4. Stand up the Phase 2 server on a test machine, connect one phone, and check a week of real
+   uploads in the dashboard. Then add photo upload and instrumented tests for the main flows.
 5. Add QR rendering and edit/delete for remaining record types.

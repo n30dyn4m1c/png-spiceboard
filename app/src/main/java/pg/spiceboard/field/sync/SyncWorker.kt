@@ -17,7 +17,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Background upload. WorkManager waits for a network connection, survives reboots and
  * retries with back-off, so officers can simply walk back into coverage.
- * In Phase 1 there is no server yet, so this only records "server not set up".
+ * Until the phone is connected to a server (Server connection screen) a run only records
+ * "not connected".
  */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {

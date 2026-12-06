@@ -1,0 +1,9 @@
+# Automatic HTTPS (Let's Encrypt) for the Spice Board server. DOMAIN comes from .env.
+{$DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 10MB
+	}
+	reverse_proxy api:8000
+	header Strict-Transport-Security "max-age=31536000"
+}
