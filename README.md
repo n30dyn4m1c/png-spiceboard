@@ -240,3 +240,13 @@ plot area 0.001–200 ha, birth year 1920 to (this year − 15), PNG phone forma
 4. Stand up the Phase 2 server on a test machine, connect one phone, and check a week of real
    uploads in the dashboard. Then add photo upload and instrumented tests for the main flows.
 5. Add QR rendering and edit/delete for remaining record types.
+
+## License
+
+Copyright (c) 2026 Neo Malesa. All rights reserved. The source is public for review only; see
+[LICENSE](LICENSE). Licensing terms will be set once ownership is agreed with the PNG Spice
+Industry Board.
+
+## Author
+
+**Neo Malesa** — [n30dyn4m1c](https://github.com/n30dyn4m1c)
