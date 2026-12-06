@@ -47,9 +47,8 @@ Demo data (test DB only): `docker compose exec api python -m app.demo_seed` (`--
 - Bump Kotlin and KSP together (`gradle/libs.versions.toml`).
 
 ## Work in progress
-Phase 3 (licensing, export returns, compliance, photo upload, pull sync) is open as PR #4,
-branch `phase3-licensing-returns`, not merged. Backend and dashboard done; Android part unfinished
-(DB v2 migration, sync, screens, strings). See `STATUS.md` and the PR description.
+Phase 3 server and dashboard (licensing, export returns, compliance, photo upload, pull sync) are
+merged (PR #4). Next task: the Android side (DB v2 migration, sync, screens, strings). See `STATUS.md`.
 
 ## Not yet decided by the Board
 Vanilla grade thresholds (`domain/VanillaGrading.kt` holds placeholders), server hosting and
