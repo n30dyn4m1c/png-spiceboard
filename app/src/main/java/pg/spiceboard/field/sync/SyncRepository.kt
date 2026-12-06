@@ -11,6 +11,7 @@ import pg.spiceboard.field.data.model.Harvest
 import pg.spiceboard.field.data.model.InspectionLot
 import pg.spiceboard.field.data.model.Plot
 import pg.spiceboard.field.data.model.Purchase
+import pg.spiceboard.field.data.model.User
 import pg.spiceboard.field.data.model.Visit
 
 /** Everything waiting to upload, in dependency order (farmers before plots, etc.). */
@@ -21,6 +22,8 @@ data class SyncBatch(
     val harvests: List<Harvest>,
     val purchases: List<Purchase>,
     val inspections: List<InspectionLot>,
+    /** Every officer on this phone (name and role only), so the dashboard can show who collected what. */
+    val officers: List<User> = emptyList(),
 ) {
     val isEmpty: Boolean
         get() = farmers.isEmpty() && plots.isEmpty() && visits.isEmpty() &&
@@ -29,18 +32,27 @@ data class SyncBatch(
 
 enum class RecordTable { FARMER, PLOT, VISIT, HARVEST, PURCHASE, INSPECTION }
 
-/** The server confirms exactly which (record, version) pairs it stored. */
+/** The server names exactly which (record, version) pairs it stored, or parked as a conflict. */
 data class AcceptedRecord(val table: RecordTable, val id: String, val version: Int)
 
 sealed interface PushResult {
     data object NotConfigured : PushResult
-    data class Accepted(val records: List<AcceptedRecord>) : PushResult
+    /**
+     * [records] were stored. [conflicts] were not (an older version, a competing edit or invalid
+     * data); the server keeps them for review and the phone marks them CONFLICT so it stops
+     * resending. Editing such a record again makes it PENDING with a higher version.
+     */
+    data class Accepted(
+        val records: List<AcceptedRecord>,
+        val conflicts: List<AcceptedRecord> = emptyList(),
+    ) : PushResult
+    /** The device token was refused: the phone was revoked or never enrolled. */
+    data object Unauthorized : PushResult
     data class Failed(val retryable: Boolean, val message: String) : PushResult
 }
 
 /**
- * The one place a real backend plugs in. Phase 1 ships [NoServerApi]; Phase 2 adds an
- * HTTPS implementation (e.g. Retrofit + JSON) against the Postgres/PostGIS API.
+ * The one place the backend plugs in: [HttpRemoteApi] in production, fakes in tests.
  * Users' PIN hashes are deliberately not part of [SyncBatch].
  */
 interface RemoteApi {
@@ -51,7 +63,8 @@ object NoServerApi : RemoteApi {
     override suspend fun push(batch: SyncBatch): PushResult = PushResult.NotConfigured
 }
 
-enum class SyncOutcome { NEVER, NOT_CONFIGURED, NOTHING_TO_SEND, SUCCESS, FAILED }
+// Stored by name in preferences: add new values, never rename.
+enum class SyncOutcome { NEVER, NOT_CONFIGURED, NOTHING_TO_SEND, SUCCESS, FAILED, NOT_ENROLLED }
 
 data class SyncStatusInfo(val lastAttemptAt: Long?, val outcome: SyncOutcome)
 
@@ -72,37 +85,76 @@ class SyncRepository(
         ),
     ) { counts -> counts.sum() }
 
-    /** One upload round. Returns true if WorkManager should retry later. */
+    /** Records the server would not take; a supervisor needs to look at them. */
+    val conflictCount: Flow<Int> = combine(
+        listOf(
+            db.farmerDao().conflictCount(), db.plotDao().conflictCount(), db.visitDao().conflictCount(),
+            db.harvestDao().conflictCount(), db.purchaseDao().conflictCount(), db.inspectionDao().conflictCount(),
+        ),
+    ) { counts -> counts.sum() }
+
+    /**
+     * Uploads everything pending, in rounds of up to [BATCH] records per table.
+     * Returns true if WorkManager should retry later.
+     */
     suspend fun syncOnce(): Boolean {
-        val batch = SyncBatch(
-            farmers = db.farmerDao().pending(BATCH),
-            plots = db.plotDao().pending(BATCH),
-            visits = db.visitDao().pending(BATCH),
-            harvests = db.harvestDao().pending(BATCH),
-            purchases = db.purchaseDao().pending(BATCH),
-            inspections = db.inspectionDao().pending(BATCH),
-        )
-        if (batch.isEmpty) {
-            record(SyncOutcome.NOTHING_TO_SEND)
-            return false
-        }
-        return when (val result = api.push(batch)) {
-            PushResult.NotConfigured -> { record(SyncOutcome.NOT_CONFIGURED); false }
-            is PushResult.Failed -> { record(SyncOutcome.FAILED); result.retryable }
-            is PushResult.Accepted -> {
-                val now = clock()
-                result.records.forEach { r ->
-                    when (r.table) {
-                        RecordTable.FARMER -> db.farmerDao().markSynced(r.id, r.version, now)
-                        RecordTable.PLOT -> db.plotDao().markSynced(r.id, r.version, now)
-                        RecordTable.VISIT -> db.visitDao().markSynced(r.id, r.version, now)
-                        RecordTable.HARVEST -> db.harvestDao().markSynced(r.id, r.version, now)
-                        RecordTable.PURCHASE -> db.purchaseDao().markSynced(r.id, r.version, now)
-                        RecordTable.INSPECTION -> db.inspectionDao().markSynced(r.id, r.version, now)
+        var sentAnything = false
+        repeat(MAX_ROUNDS) {
+            val batch = nextBatch()
+            if (batch.isEmpty) {
+                record(if (sentAnything) SyncOutcome.SUCCESS else SyncOutcome.NOTHING_TO_SEND)
+                return false
+            }
+            when (val result = api.push(batch)) {
+                PushResult.NotConfigured -> { record(SyncOutcome.NOT_CONFIGURED); return false }
+                PushResult.Unauthorized -> { record(SyncOutcome.NOT_ENROLLED); return false }
+                is PushResult.Failed -> { record(SyncOutcome.FAILED); return result.retryable }
+                is PushResult.Accepted -> {
+                    applyResult(result)
+                    sentAnything = true
+                    // Nothing settled means the server answered but stored nothing we sent:
+                    // stop rather than loop on the same batch.
+                    if (result.records.isEmpty() && result.conflicts.isEmpty()) {
+                        record(SyncOutcome.FAILED)
+                        return true
                     }
                 }
-                record(SyncOutcome.SUCCESS)
-                false
+            }
+        }
+        record(SyncOutcome.SUCCESS) // more left; the next periodic run continues
+        return false
+    }
+
+    private suspend fun nextBatch() = SyncBatch(
+        farmers = db.farmerDao().pending(BATCH),
+        plots = db.plotDao().pending(BATCH),
+        visits = db.visitDao().pending(BATCH),
+        harvests = db.harvestDao().pending(BATCH),
+        purchases = db.purchaseDao().pending(BATCH),
+        inspections = db.inspectionDao().pending(BATCH),
+        officers = db.userDao().all(),
+    )
+
+    private suspend fun applyResult(result: PushResult.Accepted) {
+        val now = clock()
+        result.records.forEach { r ->
+            when (r.table) {
+                RecordTable.FARMER -> db.farmerDao().markSynced(r.id, r.version, now)
+                RecordTable.PLOT -> db.plotDao().markSynced(r.id, r.version, now)
+                RecordTable.VISIT -> db.visitDao().markSynced(r.id, r.version, now)
+                RecordTable.HARVEST -> db.harvestDao().markSynced(r.id, r.version, now)
+                RecordTable.PURCHASE -> db.purchaseDao().markSynced(r.id, r.version, now)
+                RecordTable.INSPECTION -> db.inspectionDao().markSynced(r.id, r.version, now)
+            }
+        }
+        result.conflicts.forEach { r ->
+            when (r.table) {
+                RecordTable.FARMER -> db.farmerDao().markConflict(r.id, r.version)
+                RecordTable.PLOT -> db.plotDao().markConflict(r.id, r.version)
+                RecordTable.VISIT -> db.visitDao().markConflict(r.id, r.version)
+                RecordTable.HARVEST -> db.harvestDao().markConflict(r.id, r.version)
+                RecordTable.PURCHASE -> db.purchaseDao().markConflict(r.id, r.version)
+                RecordTable.INSPECTION -> db.inspectionDao().markConflict(r.id, r.version)
             }
         }
     }
@@ -122,6 +174,7 @@ class SyncRepository(
 
     private companion object {
         const val BATCH = 200
+        const val MAX_ROUNDS = 20
         const val KEY_AT = "sync_last_attempt"
         const val KEY_OUTCOME = "sync_last_outcome"
     }

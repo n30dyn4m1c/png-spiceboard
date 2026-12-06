@@ -77,6 +77,7 @@ fun HomeScreen(user: User, navigate: (String) -> Unit) {
     val context = LocalContext.current
     val pending by container.sync.pendingCount.collectAsStateWithLifecycle(initialValue = 0)
     val syncStatus by container.sync.status.collectAsStateWithLifecycle()
+    val conflicts by container.sync.conflictCount.collectAsStateWithLifecycle(initialValue = 0)
     var menuOpen by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -92,6 +93,10 @@ fun HomeScreen(user: User, navigate: (String) -> Unit) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.menu_add_officer)) },
                             onClick = { menuOpen = false; navigate(Routes.ADD_OFFICER) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.menu_server)) },
+                            onClick = { menuOpen = false; navigate(Routes.SERVER_SETUP) },
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.menu_logout)) },
@@ -125,18 +130,38 @@ fun HomeScreen(user: User, navigate: (String) -> Unit) {
                         SyncOutcome.NOTHING_TO_SEND -> stringResource(R.string.sync_nothing)
                         SyncOutcome.SUCCESS -> stringResource(R.string.sync_success)
                         SyncOutcome.FAILED -> stringResource(R.string.sync_failed)
+                        SyncOutcome.NOT_ENROLLED -> stringResource(R.string.sync_not_enrolled)
                     }
                     val at = syncStatus.lastAttemptAt
                     Text(
                         if (at != null) stringResource(R.string.sync_last_attempt, formatDateTime(at), outcomeText) else outcomeText,
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    OutlinedButton(
-                        onClick = { SyncScheduler.syncNow(context) },
-                        modifier = Modifier.heightIn(min = TouchTarget),
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null)
-                        Text(stringResource(R.string.sync_now), modifier = Modifier.padding(start = 8.dp))
+                    if (conflicts > 0) {
+                        Text(
+                            stringResource(R.string.sync_conflicts, conflicts),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    // Re-read whenever the screen comes back or a sync finishes.
+                    val connected = remember(syncStatus) { container.serverConfig.isConfigured() }
+                    val needsServer = !connected || syncStatus.outcome == SyncOutcome.NOT_ENROLLED
+                    if (needsServer) {
+                        OutlinedButton(
+                            onClick = { navigate(Routes.SERVER_SETUP) },
+                            modifier = Modifier.heightIn(min = TouchTarget),
+                        ) {
+                            Text(stringResource(R.string.sync_connect))
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { SyncScheduler.syncNow(context) },
+                            modifier = Modifier.heightIn(min = TouchTarget),
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = null)
+                            Text(stringResource(R.string.sync_now), modifier = Modifier.padding(start = 8.dp))
+                        }
                     }
                 }
             }

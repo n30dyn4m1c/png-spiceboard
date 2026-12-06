@@ -5,7 +5,7 @@
     <!-- GPS works offline; no INTERNET-dependent feature is required for Phase 1 use. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- Only for the future sync upload (WorkManager waits for a connection). -->
+    <!-- Upload to the Board server (WorkManager waits for a connection). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- No CAMERA permission: photos are taken by the system camera app via TakePicture. -->
@@ -16,6 +16,8 @@
     <!--
       Backups are OFF on purpose: the database key lives in this phone's Android Keystore,
       so a restored copy on another phone could never be opened. Sync is the backup.
+      Plain-http uploads are allowed in debug builds only (testing against a laptop);
+      release builds talk to the server over HTTPS.
     -->
     <application
         android:name=".SpiceFieldApp"
@@ -26,6 +28,7 @@
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="false"
+        android:usesCleartextTraffic="${allowCleartext}"
         android:theme="@style/Theme.SpiceField"
         tools:targetApi="33">
 

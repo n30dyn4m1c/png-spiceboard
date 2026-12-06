@@ -14,13 +14,17 @@ android {
         applicationId = "pg.spiceboard.field"
         minSdk = 26          // Android 8.0, per field-device requirement
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-phase1"
+        versionCode = 2
+        versionName = "0.2.0-phase2"
         vectorDrawables { useSupportLibrary = true }
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders["allowCleartext"] = "true"
+        }
         release {
+            manifestPlaceholders["allowCleartext"] = "false"
             // R8 shrinking matters on 2 GB phones: smaller dex, faster cold start.
             isMinifyEnabled = true
             isShrinkResources = true
@@ -72,4 +76,6 @@ dependencies {
     implementation(libs.androidx.exifinterface)
 
     testImplementation(libs.junit)
+    // Android's own org.json is a stub in local unit tests; this is the real thing.
+    testImplementation(libs.json)
 }

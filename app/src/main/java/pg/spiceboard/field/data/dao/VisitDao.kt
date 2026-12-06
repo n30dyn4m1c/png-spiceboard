@@ -36,4 +36,11 @@ interface VisitDao {
 
     @Query("UPDATE visits SET sync_status = 'SYNCED', synced_at = :at WHERE id = :id AND version = :version")
     suspend fun markSynced(id: String, version: Int, at: Long): Int
+
+    /** The server refused this version; it stays CONFLICT until edited again. */
+    @Query("UPDATE visits SET sync_status = 'CONFLICT' WHERE id = :id AND version = :version")
+    suspend fun markConflict(id: String, version: Int): Int
+
+    @Query("SELECT COUNT(*) FROM visits WHERE sync_status = 'CONFLICT'")
+    fun conflictCount(): Flow<Int>
 }

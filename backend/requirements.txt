@@ -1,0 +1,5 @@
+# Pinned so a rebuild next year gives the same server. Upgrade deliberately.
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+psycopg[binary,pool]==3.3.9
+pydantic==2.14.4
