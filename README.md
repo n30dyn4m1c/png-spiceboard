@@ -1,3 +1,226 @@
-# PNG Spice Board
+# Spice Board Field (Phase 1)
 
-Field data tools for the PNG Spice Industry Board.
+Offline-first Android app for PNG Spice Industry Board extension officers and quality
+inspectors in East and West Sepik. Phase 1 covers the core field work for the vanilla pilot:
+
+1. **Register farmers** (with consent) and their **plots** (GPS pin, optional walked boundary)
+2. **Extension visits and group trainings**
+3. **Harvest** records
+4. **Buyer purchases** with farm-gate price per kg
+5. **Vanilla quality inspections** (A–D or reject, with a QR-ready lot code)
+
+Everything is stored in an encrypted database on the phone and works with no signal for days.
+Upload to a server is wired in (WorkManager + a `RemoteApi` interface) but there is no
+server yet: that is Phase 2.
+
+> **Build status.** The code was written in an environment that could not reach Google's Maven
+> repository or the Android SDK, so the first real compile happens in GitHub Actions
+> (`.github/workflows/android.yml`: unit tests + debug APK, uploaded as a build artifact).
+> Checked before pushing: the 30 domain unit tests pass, every Kotlin file parses, all 37 Room SQL
+> queries run against the entity schema in SQLite, and all 233 string keys exist in both languages.
+
+---
+
+## 1. Architecture
+
+```
+Compose screens  ──>  ViewModels (form state in SavedStateHandle)
+                          │
+                          ▼
+                    Repositories  ──>  Room DAOs  ──>  SQLCipher-encrypted SQLite
+                          │
+                    RecordStamper (UUID, user, device, timestamps, version, sync status)
+                          │
+   SyncWorker (WorkManager) ──> SyncRepository ──> RemoteApi (NoServerApi in Phase 1)
+
+   domain/  pure Kotlin, no Android: validation, money, geo, grading, lot codes, PIN hashing
+   device/  GPS (fused provider, raw-GPS fallback), photos (system camera + compression), device ID
+```
+
+* **MVVM, one activity, Jetpack Compose, Navigation-Compose.**
+* **Manual dependency container** (`AppContainer`) instead of Hilt: less build time and generated
+  code at this size. Swap to Hilt when the app passes roughly 15 screens.
+* **`domain/` has no Android imports**, so the business rules are unit-tested on the plain JVM
+  and can be shared with a future Kotlin backend.
+
+### Offline and low-end phone decisions
+
+| Decision | Why |
+|---|---|
+| Every form draft lives in `SavedStateHandle` (Parcelable form classes) | On 2 GB phones Android often kills the app while the camera app is open. The half-filled form and the pending photo come back intact. |
+| Officer session persists for 12 h | Same reason: returning from the camera must not land on the login screen. |
+| Photos via the system camera app (`TakePicture`), not CameraX | No CAMERA permission, far less code and RAM, a camera the officer already knows. Each photo is shrunk to 1280 px / JPEG 75 (typically 150–300 KB). |
+| Bitmaps decoded with `inSampleSize` and RGB_565 | Avoids out-of-memory on full-size 13 MP photos. |
+| GPS via fused provider, raw `GPS_PROVIDER` fallback | Works offline; also works on phones without Google Play services. Live accuracy shown with a good / fair / poor label; the officer decides when to accept. |
+| "No GPS fix possible here" tick box on plots | Under heavy shade a fix can take many minutes. The record is still saved and the gap is visible. |
+| Lazy lists, no image library, core icons only, R8 in release | Small APK and low memory. |
+| One high-contrast light theme, 18 sp body text, 56 dp touch targets | Readability in direct sun and with work-worn hands. |
+| Date pickers convert between local time and UTC | Otherwise a 7 am visit in Wewak (UTC+10) would show as "yesterday". |
+
+### Security
+
+* Database encrypted with **SQLCipher**. A random 256-bit passphrase is wrapped by an AES key in
+  the **Android Keystore**. The key is tied to the install, not to a PIN, so a forgotten PIN never
+  loses data.
+* **Backups are off** (`allowBackup=false` plus data-extraction rules). A backup could not be
+  decrypted on another phone anyway. Server sync is the real backup.
+* Officers log in with a **4–8 digit PIN**, stored as a salted PBKDF2 hash. There is a 30 s pause
+  after every 5 wrong attempts. The PIN keeps out a casual person with the phone; the encryption
+  protects the data.
+* No IMEI or ANDROID_ID: the device ID is a random UUID made at install.
+
+## 2. Data model
+
+Every table carries the same audit and sync columns (`RecordMeta`, embedded):
+
+| Column | Meaning |
+|---|---|
+| `id` | UUID made on the phone (primary key) |
+| `created_by`, `updated_by` | Officer user ID |
+| `device_id` | Random per-install ID |
+| `created_at`, `updated_at` | Epoch ms |
+| `sync_status` | `PENDING` / `SYNCED` / `CONFLICT` |
+| `version` | +1 on every local edit |
+| `synced_at`, `deleted` | Last upload time; soft delete |
+
+| Entity (table) | Key fields |
+|---|---|
+| **User** (`users`) | display name, role, PIN hash (never uploaded) |
+| **Farmer** (`farmers`) | full name, gender, birth year *or* age band, phone, province, district, LLG, village, group, photo, consent + consent time |
+| **Plot** (`plots`) | farmer, name, commodity, variety, area (ha) + source (estimated / GPS boundary), vine count, planting year, GPS pin + accuracy, boundary corners |
+| **Visit** (`visits`) | farm visit or group training, date, farmer/plot (optional for training), topic codes, advice, pests seen, attendees (total/female), photos, GPS |
+| **Harvest** (`harvests`) | farmer, plot, date, commodity, green/cured, kg |
+| **Purchase** (`purchases`) | seller type (farmer/group/other), farmer link + seller name, buyer + licence no., date, commodity, form, grade, kg, **price/kg and total in toea**, place, GPS, receipt photo |
+| **InspectionLot** (`inspection_lots`) | **lot code** (unique, QR-ready, e.g. `VAN-261206-7F3A2C`), farmer/seller, date, commodity, form, weight, bean length, colour, moisture %, splits %, mould, **suggested grade**, **final grade**, photos, GPS |
+
+Notes:
+* **Commodity** is an enum on every product record (vanilla is the default), so other spices
+  need no schema change.
+* **Money is stored in toea** (`Long`) to avoid rounding drift.
+* **No SQL foreign keys**, only indexes. Synced records can arrive in any order.
+* **Topic codes are stored as text**, so codes the server adds later will not crash older app versions.
+* Photos are files in app storage. The database holds only their file names.
+
+### Sync contract (for the Phase 2 backend)
+
+`SyncRepository.syncOnce()` reads up to 200 `PENDING` rows per table and calls
+`RemoteApi.push(batch)`. The server answers with the `(table, id, version)` triples it stored. Each row
+is marked `SYNCED` **only if its version is unchanged**, so an edit made during an upload is
+never lost. `SyncWorker` runs every 6 h when there is a connection, and from the "Upload now" button.
+
+## 3. Project structure
+
+```
+app/src/main/java/pg/spiceboard/field/
+├── SpiceFieldApp.kt, AppContainer.kt, MainActivity.kt
+├── domain/            Enums, Places (districts), Validation, Money, Geo, VanillaGrading, LotCodes, PinHasher
+├── data/
+│   ├── model/         RecordMeta, Entities (User, Farmer, Plot, Visit, Harvest, Purchase, InspectionLot)
+│   ├── dao/           one DAO per table (+ joined rows for lists)
+│   ├── db/            AppDatabase (Room + SQLCipher), Converters, DatabaseKeyProvider (Keystore)
+│   └── repo/          AuthRepository, RecordStamper, Farmer/Activity/Trade repositories
+├── device/            LocationService, PhotoStore, DeviceIdentity
+├── sync/              SyncRepository (+ RemoteApi, NoServerApi), SyncWorker + SyncScheduler
+└── ui/
+    ├── AppRoot, AppNavHost (routes), LanguageToggle, Labels (enum → string), Format
+    ├── components/    FormControls, GpsControls (pin + boundary walk), PhotoControls, FarmerPicker, SyncBadge
+    ├── auth/          Login + officer setup
+    ├── home/          Big-tile home with sync status
+    ├── farmer/        List (search), detail, register/edit form
+    ├── plot/ visit/ harvest/ purchase/ inspection/   one form each (ViewModel in the same file)
+    └── records/       Recent records by type
+app/src/main/res/values/strings.xml          English
+app/src/main/res/values-b+tpi/strings.xml    Tok Pisin (draft, needs native review)
+app/src/test/java/.../domain/                30 JVM unit tests
+app/schemas/                                 Room schema JSON appears here after the first build
+docs/TOK_PISIN_REVIEW.md                     side-by-side sheet for the translator
+```
+
+## 4. Setup and run
+
+1. Install **Android Studio** (Ladybug 2024.2 or newer) with **JDK 17+** and Android SDK **35**.
+2. *File → Open* this folder. Let Gradle sync (it downloads Gradle 8.11.1, AGP 8.7.3 and the libraries).
+   If Studio offers to upgrade AGP/Kotlin, it is safe to accept; bump Kotlin and KSP together.
+3. Run the **app** configuration on a device or emulator with Android 8.0+ (API 26).
+   For realistic testing use a cheap 2 GB phone and turn on *Developer options → Don't keep activities*
+   to exercise the process-death handling around the camera.
+4. Unit tests: `./gradlew testDebugUnitTest`.
+5. Release APK: `./gradlew assembleRelease` (configure signing first).
+
+**First launch:** the app asks for the first officer's name, role and PIN. More officers can be
+added from the ⋮ menu on the home screen. Tap **Tok Pisin / English** in the top bar to switch language.
+
+**Testing GPS on an emulator:** use *Extended controls → Location* to send a point (for example Wewak
+-3.553, 143.630).
+
+## 5. Main flows
+
+* **Register farmer → add plot:** Home → *Register farmer* → fill the form; read the consent script
+  aloud and tick consent → Save. The app opens the farmer's page → *Add plot (GPS)* → stand in the plot,
+  *Get GPS*, wait for "good" accuracy, *Use this location*. Optionally walk the boundary and tap
+  *Add corner here* at each corner, then *Use this area*.
+* **Extension visit:** Home or farmer page → *Extension visit*. Choose *Farm visit* (a farmer is required)
+  or *Group training* (group name and attendee counts are required). Pick topics, add advice, pests and photos.
+* **Purchase:** pick a registered farmer, or type a group or other seller. The buyer name is prefilled
+  from the last purchase. Enter kg and price per kg, and the total shows live. Optional receipt photo.
+* **Quality check:** a lot code appears at once, so it can be written on the bag. Enter length, moisture,
+  colour, splits and mould. The app suggests a grade; the inspector picks the final grade. If it differs
+  from the suggestion, a note is required.
+
+## 6. Validation (summary)
+
+Required fields are marked `*`. Hard limits, in `domain/Validation.kt` (`Limits`), catch typing slips:
+moisture 5–60 %, price K0.50–K2,000/kg, quantity 0.01–20,000 kg, bean length 5–35 cm,
+plot area 0.001–200 ha, birth year 1920 to (this year − 15), PNG phone format (7-digit landline or
+8-digit mobile starting with 7, optional +675), no future dates, female attendees ≤ total,
+3+ corners for a boundary. Commas are accepted as decimal points.
+
+## 7. Intentionally left for later
+
+| Item | Where it plugs in |
+|---|---|
+| Sync backend (Postgres/PostGIS API), photo upload, pulling records down | Implement `RemoteApi`; add a photo upload queue; add a pull endpoint and conflict handling (`CONFLICT` status exists) |
+| QR code image and label printing | `lotCode` is already unique and short. Add ZXing to render it, and a Bluetooth printer later |
+| Dashboard and reports | Server side, from synced data |
+| Licensing, levy, export returns | New tables and modules on the same `RecordMeta` pattern |
+| Offline map tiles and map-based plot editing | Plot boundary is already stored as corner points |
+| Editing and deleting visits, purchases and inspections | Farmers are editable now. The others are create-only; `RecordStamper.touch` and soft delete are ready |
+| Supervisor PIN reset, deactivating officers, roles limiting screens | `User.role` and `User.active` exist |
+| Orphan photo clean-up | Photos removed from an unsaved form stay on disk until a clean-up job is added |
+| Authoritative LLG and ward lists | `Places.kt`; LLG and village are free text with suggestions for now |
+| Instrumented UI tests and Room migration tests | `app/schemas` will hold exported schemas after the first build |
+
+## 8. Assumptions (simplifications for Phase 1)
+
+1. **Vanilla grade thresholds are placeholders** (`VanillaGrading.kt`), modelled on common export
+   practice. The app only *suggests* a grade; the inspector decides. They must be replaced with the
+   Board's standard before the pilot.
+2. Districts for East and West Sepik are hard-coded. LLG and village are free text.
+3. One officer per login session. Several officers can share one phone.
+4. Consent is a read-aloud script plus a tick box, recorded with a timestamp. No signature capture.
+5. Prices are in Kina per kg at the farm gate. Purchases record kg and price, not currency conversions.
+6. A purchase may be from an unregistered seller (group or other), so the farmer link is optional.
+7. Inspections are not linked to a purchase yet (`purchase_id` is reserved).
+8. Session length is 12 h, and the PIN is not asked again within that time.
+9. Photos: up to 4 per visit or inspection, 1 per farmer and 1 receipt per purchase.
+
+## 9. Open questions for the Board
+
+1. What is the official vanilla grading standard (length, moisture, colour, splits per grade, reject rules)?
+   Should green vanilla have its own grades?
+2. Who issues the authoritative list of LLGs and wards, and is there a farmer ID scheme already (for
+   example an NID or existing registry number) to store?
+3. Is the consent wording acceptable to the Board's legal adviser, and must it be recorded in Tok Pisin?
+4. Who will host the server and own the data (Board, DAL, or a contractor)? This decides the sync API.
+5. Will officers have their own phones, or share them? This changes the login and session design.
+6. Should buyers' licence numbers be validated against a licence list on the phone?
+7. Which phone models will the pilot use? Test on those before training.
+8. Is a Bluetooth label printer for lot codes planned?
+
+## 10. Recommended next steps
+
+1. Open in Android Studio, fix any compile issues, run on a 2 GB test phone.
+2. Native-speaker review of Tok Pisin (`docs/TOK_PISIN_REVIEW.md`), then a short usability test with 3–5 officers.
+3. Confirm grading thresholds and district/LLG lists with the Board.
+4. Build the Phase 2 sync API and photo upload; add instrumented tests for the four main flows.
+5. Add QR rendering and edit/delete for remaining record types.

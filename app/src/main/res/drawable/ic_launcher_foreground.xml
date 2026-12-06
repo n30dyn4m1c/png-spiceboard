@@ -1,0 +1,8 @@
+<!-- Placeholder mark: a stylised vanilla pod and leaf. Replace with the Board's logo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF2E6B30"
+        android:pathData="M54,30C66,36 72,50 66,64C62,72 56,76 54,78C52,76 46,72 42,64C36,50 42,36 54,30Z" />
+    <path android:fillColor="#FF5D4037"
+        android:pathData="M52,36L56,36L57,80L51,80Z" />
+</vector>

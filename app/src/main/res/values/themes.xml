@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AppCompat parent is required for the per-app language switch; Compose draws everything else. -->
+    <style name="Theme.SpiceField" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:statusBarColor">@color/spice_green_dark</item>
+    </style>
+</resources>
