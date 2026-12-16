@@ -21,6 +21,8 @@ object Limits {
     const val BEAN_LENGTH_CM_MIN = 5.0
     const val BEAN_LENGTH_CM_MAX = 35.0
     const val SPLIT_PCT_MAX = 100.0
+    const val FOREIGN_MATTER_PCT_MAX = 100.0
+    const val DEFECTS_PCT_MAX = 100.0
     const val PLOT_AREA_HA_MIN = 0.001
     const val PLOT_AREA_HA_MAX = 200.0
     const val VINE_COUNT_MAX = 200_000

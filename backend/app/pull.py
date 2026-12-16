@@ -3,6 +3,8 @@
 A phone receives, for the areas an admin assigned to it in the dashboard:
   * farmers registered in those areas by any other phone, and their plots
   * the whole licence register (it is small), so officers can check a buyer's licence offline
+  * the Board's reference data (commodities, grade limits, licence types, levy rates and
+    stabilization price bands; see reference.py), when it differs from the phone's copy
 
 Paging is by (server_xid, id): server_xid is the transaction that last wrote the row (set by
 every upload, see sync.py). Only rows from transactions older than every transaction still
@@ -17,6 +19,7 @@ import base64
 import hashlib
 import json
 
+from . import reference
 from .schemas import FarmerIn, PlotIn, dt_to_ms
 
 PULL_TABLES = {
@@ -99,7 +102,8 @@ def register_snapshot(conn) -> tuple[str, list[dict]]:
     return etag, rows
 
 
-def pull(conn, device_id: str, cursor: str | None, register_etag: str | None, limit: int) -> dict:
+def pull(conn, device_id: str, cursor: str | None, register_etag: str | None, limit: int,
+         reference_etag: str | None = None) -> dict:
     limit = max(1, min(limit, MAX_LIMIT))
     dev = conn.execute("SELECT areas, areas_rev FROM devices WHERE id = %s", (device_id,)).fetchone()
     areas, rev = dev["areas"], dev["areas_rev"]
@@ -116,6 +120,8 @@ def pull(conn, device_id: str, cursor: str | None, register_etag: str | None, li
 
     etag, licences = register_snapshot(conn)
     out["register"] = None if etag == register_etag else {"etag": etag, "licences": licences}
+    ref_etag, ref = reference.snapshot(conn)
+    out["reference"] = None if ref_etag == reference_etag else {"etag": ref_etag, **ref}
     out["cursor"] = encode_cursor(rev, positions)
     conn.execute("UPDATE devices SET last_pull_at = now() WHERE id = %s", (device_id,))
     return out

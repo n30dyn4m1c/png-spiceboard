@@ -168,6 +168,35 @@ def seed_register(conn, inspections: list[dict]) -> None:
     )
 
 
+def seed_finance(conn) -> None:
+    """Placeholder levy rates, a vanilla price band and prices, and one clearance application with
+    the stabilization levy unpaid (a prohibited export until paid). Figures are invented."""
+    today = date.today()
+    start = date(today.year, 1, 1)
+    for kind, commodity, basis, rate in (("EXPORT", "VANILLA", "PER_KG", 1500), ("EXPORT", "CARDAMOM", "PCT_FOB", 1.5),
+                                         ("STABILIZATION", "VANILLA", "PER_KG", 500)):
+        conn.execute("INSERT INTO levy_rates (id, kind, commodity, basis, rate, effective_from, note)"
+                     " VALUES (%s, %s, %s, %s, %s, %s, 'DEMO DATA') ON CONFLICT DO NOTHING",
+                     (uuid.uuid4(), kind, commodity, basis, rate, start))
+    conn.execute("UPDATE stabilization_accounts SET levy_trigger_toea_per_kg = 3000, bounty_floor_toea_per_kg = 1500,"
+                 " bounty_share_pct = 50 WHERE commodity = 'VANILLA'")
+    month = today.replace(day=1)
+    for back, price in ((2, 3200), (1, 3600), (0, 4000)):
+        m = month
+        for _ in range(back):
+            m = (m - timedelta(days=1)).replace(day=1)
+        conn.execute("INSERT INTO market_prices (commodity, period, price_toea_per_kg, source) VALUES ('VANILLA', %s, %s,"
+                     " 'DEMO DATA') ON CONFLICT DO NOTHING", (m, price))
+    exporter = conn.execute("SELECT id FROM businesses WHERE name = 'Demo Sepik Exporters Ltd'").fetchone()["id"]
+    from .clearances import _assess_into
+    cid = uuid.uuid4()
+    conn.execute("INSERT INTO export_clearances (id, business_id, destination_country, ship_date, invoice_no, licence_no)"
+                 " VALUES (%s, %s, 'France', %s, 'DEMO-INV-2', 'DEMO-EX1')", (cid, exporter, today + timedelta(days=14)))
+    _assess_into(conn, cid, today + timedelta(days=14),
+                 [{"line_no": 1, "commodity": "VANILLA", "grade": "A", "quantity_kg": 250.0, "fob_value_toea": 7_500_000_00,
+                   "lot_codes": []}])
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m app.demo_seed")
     parser.add_argument("--remove", action="store_true", help="delete the demo records")
@@ -184,6 +213,12 @@ def main(argv: list[str] | None = None) -> None:
                 conn.execute("DELETE FROM devices WHERE id = %s", (DEMO_DEVICE,))
                 conn.execute("DELETE FROM compliance_cases WHERE received_from = %s", (DEMO_DEVICE,))
                 demo = "SELECT id FROM businesses WHERE notes = 'DEMO DATA'"
+                demo_cl = f"SELECT id FROM export_clearances WHERE business_id IN ({demo})"
+                conn.execute(f"DELETE FROM fund_transactions WHERE ref_id IN ({demo_cl})")
+                conn.execute(f"DELETE FROM levy_payments WHERE clearance_id IN ({demo_cl})")
+                conn.execute(f"DELETE FROM export_clearances WHERE business_id IN ({demo})")
+                conn.execute("DELETE FROM levy_rates WHERE note = 'DEMO DATA'")
+                conn.execute("DELETE FROM market_prices WHERE source = 'DEMO DATA'")
                 conn.execute(f"DELETE FROM export_returns WHERE business_id IN ({demo})")
                 conn.execute(f"DELETE FROM licences WHERE business_id IN ({demo})")
                 conn.execute(f"DELETE FROM businesses WHERE id IN ({demo})")
@@ -200,6 +235,7 @@ def main(argv: list[str] | None = None) -> None:
         out = apply_push(conn, PushIn.model_validate(batch), DEMO_DEVICE)
         with conn.transaction():
             seed_register(conn, batch["inspections"])
+            seed_finance(conn)
         print(f"Demo records stored: {len(out.accepted)}, rejected: {len(out.conflicts)}; demo register added")
 
 

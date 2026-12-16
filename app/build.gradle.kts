@@ -14,8 +14,8 @@ android {
         applicationId = "pg.spiceboard.field"
         minSdk = 26          // Android 8.0, per field-device requirement
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0-phase2"
+        versionCode = 3
+        versionName = "0.3.0-statutory"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -78,4 +78,6 @@ dependencies {
     testImplementation(libs.junit)
     // Android's own org.json is a stub in local unit tests; this is the real thing.
     testImplementation(libs.json)
+    // Replays MigrationSql on a real SQLite in plain JVM tests (MigrationSqlTest); test-only.
+    testImplementation(libs.sqlite.jdbc)
 }

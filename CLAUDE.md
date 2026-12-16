@@ -40,6 +40,7 @@ Demo data (test DB only): `docker compose exec api python -m app.demo_seed` (`--
 - Every user-facing string goes in both `values/strings.xml` and `values-b+tpi/strings.xml`.
 - Officer PINs and PIN hashes never leave the phone.
 - Never commit `.env`. Secret settings by name only: `POSTGRES_PASSWORD`, `ADMIN_PASSWORD`.
+- Money is integer toea everywhere (server, phone, JSON).
 
 ## Environment notes (cloud sessions)
 - Cloud sessions could not reach Google's Maven / Android SDK, so the app has only been
@@ -47,9 +48,19 @@ Demo data (test DB only): `docker compose exec api python -m app.demo_seed` (`--
 - Bump Kotlin and KSP together (`gradle/libs.versions.toml`).
 
 ## Work in progress
-Phase 3 server and dashboard (licensing, export returns, compliance, photo upload, pull sync) are
-merged (PR #4). Next task: the Android side (DB v2 migration, sync, screens, strings). See `STATUS.md`.
+Statutory alignment (commodities, licensing + audits, levy + Stabilization Fund + export clearance)
+is on branch `claude/jolly-thompson-b0yxgu`: migrations 003 to 005, Room v3. Still open: photo upload
+from the phone. See `STATUS.md` for the coverage table and manual checklist.
+
+## Rules added with the statutory work
+- Bump the Room version by adding a step to `data/db/MigrationSql.kt` (`LATEST`, `STEPS`); build once
+  so KSP exports `app/schemas/.../N.json`, and commit it. `MigrationSqlTest` replays every step.
+- Board-configurable data (commodities, grade rules, licence types, levy rates, price bands) goes in
+  a table and `reference.SNAPSHOT_SECTIONS`, never in code; parse it leniently in `ReferenceJson.kt`.
+- Levy, fund and permission rules exist on both sides (`levy.py` / `LevyCalculator.kt`,
+  `BountyEligibility.kt`; `licensing.permission` / `TradePermission.kt`). Change both, with tests.
 
 ## Not yet decided by the Board
-Vanilla grade thresholds (`domain/VanillaGrading.kt` holds placeholders), server hosting and
-data ownership, Tok Pisin review. See `STATUS.md`.
+Vanilla grade thresholds (`domain/VanillaGrading.kt` holds placeholders), generic grade limits,
+levy rates, price bands, licence fees, server hosting and data ownership, Tok Pisin review.
+See `STATUS.md`.

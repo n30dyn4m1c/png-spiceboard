@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .audit import audit
 from .auth import Conn, Registry, Staff
+from .reference import require_commodities
 from .schemas import Commodity
 
 router = APIRouter(prefix="/api/register")
@@ -37,7 +38,8 @@ EFFECTIVE_STATUS = (
 )
 
 BusinessKind = Literal["BUYER", "PROCESSOR", "EXPORTER"]
-LicenceType = BusinessKind
+# Licence types are configurable (licence_types table, see licensing.py); checked on write.
+LicenceType = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]{1,31}$")]
 Text200 = Annotated[str, Field(max_length=200)]
 Text2000 = Annotated[str, Field(max_length=2000)]
 
@@ -129,6 +131,19 @@ def get_business(business_id: uuid.UUID, _: Staff, conn: Conn) -> dict:
         "SELECT id, email, display_name, active FROM staff_users WHERE business_id = %s ORDER BY display_name",
         (business_id,),
     ).fetchall()
+    from .licensing import AUDIT_SELECT, latest_audit, permission
+
+    b["audits"] = conn.execute(
+        f"{AUDIT_SELECT} WHERE NOT a.deleted AND (upper(trim(a.licence_no)) IN (SELECT upper(licence_no) FROM licences"
+        " WHERE business_id = %s AND licence_no IS NOT NULL) OR lower(a.business_name) = lower(%s))"
+        " ORDER BY a.audit_date DESC LIMIT 20",
+        (business_id, b["name"]),
+    ).fetchall()
+    # Active-status compliance: what the business may do today, and its latest audit.
+    b["compliance"] = {
+        "may": {a: permission(conn, a, None, business_id=business_id)["allowed"] for a in ("TRADE", "PROCESS", "EXPORT")},
+        "latest_audit": latest_audit(conn, business_id),
+    }
     b["returns"] = conn.execute(
         "SELECT id, to_char(period, 'YYYY-MM') AS period, status, nil_return, submitted_at FROM export_returns"
         " WHERE business_id = %s ORDER BY period DESC LIMIT 24",
@@ -182,7 +197,7 @@ def update_business(business_id: uuid.UUID, body: BusinessIn, user: Registry, co
 class LicenceFields(BaseModel):
     licence_type: LicenceType
     licence_no: Annotated[str, Field(max_length=64)] | None = None
-    commodities: Annotated[list[Commodity], Field(max_length=10)] = []
+    commodities: Annotated[list[Commodity], Field(max_length=32)] = []
     applied_on: date | None = None
     issued_on: date | None = None
     expires_on: date | None = None
@@ -251,6 +266,8 @@ def create_licence(body: LicenceCreate, user: Registry, conn: Conn) -> dict:
     def write():
         with conn.transaction():
             _business_or_404(conn, body.business_id)
+            require_commodities(conn, body.commodities, regulated=True)
+            _require_type(conn, body.licence_type)
             conn.execute(
                 f"INSERT INTO licences (id, business_id, status, {', '.join(_LICENCE_COLS)}, created_by, updated_by)"
                 f" VALUES (%s, %s, %s, {', '.join(['%s'] * len(_LICENCE_COLS))}, %s, %s)",
@@ -270,6 +287,8 @@ def update_licence(licence_id: uuid.UUID, body: LicenceFields, user: Registry, c
     def write():
         with conn.transaction():
             before = _licence_or_404(conn, licence_id, lock=True)
+            require_commodities(conn, body.commodities, regulated=True)
+            _require_type(conn, body.licence_type)
             conn.execute(
                 f"UPDATE licences SET {', '.join(f'{c} = %s' for c in _LICENCE_COLS)},"
                 " updated_at = now(), updated_by = %s WHERE id = %s",
@@ -282,17 +301,24 @@ def update_licence(licence_id: uuid.UUID, body: LicenceFields, user: Registry, c
     return {"id": str(licence_id)}
 
 
+def _require_type(conn, code: str) -> dict:
+    from .licensing import require_licence_type
+
+    return require_licence_type(conn, code)
+
+
 class ApproveIn(BaseModel):
     licence_no: Annotated[str, Field(min_length=1, max_length=64)]
     issued_on: date
-    expires_on: date
+    # Left out: the licence type's term (licence_types.term_months) sets it.
+    expires_on: date | None = None
     fee_toea: Annotated[int, Field(ge=0, le=10_000_000_00)] | None = None
     fee_paid_on: date | None = None
     receipt_no: Text200 | None = None
 
     @model_validator(mode="after")
     def _dates(self):
-        if self.expires_on < self.issued_on:
+        if self.expires_on is not None and self.expires_on < self.issued_on:
             raise ValueError("expiry date is before the issue date")
         return self
 
@@ -304,14 +330,20 @@ def approve_licence(licence_id: uuid.UUID, body: ApproveIn, user: Registry, conn
             lic = _licence_or_404(conn, licence_id, lock=True)
             if lic["status"] != "APPLIED":
                 raise HTTPException(status.HTTP_409_CONFLICT, "Only an application can be approved")
+            from .licensing import default_expiry
+
+            ltype = _require_type(conn, lic["licence_type"])
+            expires = body.expires_on or default_expiry(body.issued_on, ltype["term_months"])
+            fee = body.fee_toea if body.fee_toea is not None else (lic["fee_toea"] if lic["fee_toea"] is not None else ltype["fee_toea"])
             conn.execute(
                 "UPDATE licences SET status = 'ACTIVE', licence_no = %s, issued_on = %s, expires_on = %s,"
                 " fee_toea = coalesce(%s, fee_toea), fee_paid_on = coalesce(%s, fee_paid_on),"
                 " receipt_no = coalesce(%s, receipt_no), updated_at = now(), updated_by = %s WHERE id = %s",
-                (body.licence_no.strip(), body.issued_on, body.expires_on, body.fee_toea, body.fee_paid_on,
+                (body.licence_no.strip(), body.issued_on, expires, fee, body.fee_paid_on,
                  _clean(body.receipt_no), user.id, licence_id),
             )
-            audit(conn, user, "approve", "licence", str(licence_id), body.model_dump(mode="json"))
+            audit(conn, user, "approve", "licence", str(licence_id),
+                  {**body.model_dump(mode="json"), "expires_on": expires.isoformat(), "fee_toea": fee})
 
     _licence_write(write)
     return {"id": str(licence_id), "status": "ACTIVE"}

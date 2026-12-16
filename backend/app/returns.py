@@ -16,8 +16,9 @@ Each return is reconciled against what field staff recorded: the lots it names m
 not be rejects, not be claimed by another return, and add up to roughly the kilograms
 declared. The checks are warnings for a person to weigh, never automatic refusals.
 
-The export levy is computed only when LEVY_ENABLED is on (it waits on the Spice Industry Act
-review); otherwise no levy figures appear anywhere in the API.
+The export levy due is shown once the Board has entered export levy rates (levy.py, by
+commodity and grade, in force on each line's ship date); until then no levy figures appear.
+Collecting the levy is the export clearance's job (clearances.py), not the return's.
 """
 
 import hashlib
@@ -32,7 +33,9 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
 
 from .audit import audit
+from .levy import return_levy
 from .auth import AnyUser, Conn, Registry, Staff, StaffUser
+from .reference import require_commodities
 from .register import PNG, TODAY
 from .schemas import Commodity, ProductForm, QualityGrade
 
@@ -61,7 +64,7 @@ def _due_date(period: date, due_day: int) -> date:
 
 
 def _require_returns_user(user: StaffUser) -> None:
-    if not (user.is_board or user.role == "EXPORTER"):
+    if not (user.is_board or user.is_business):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not allowed")
 
 
@@ -74,10 +77,10 @@ def _load(conn, user: StaffUser, return_id: uuid.UUID, *, write: bool = False, l
         (return_id,),
     ).fetchone()
     # An exporter cannot tell another business's return from one that does not exist.
-    if row is None or (user.role == "EXPORTER" and row["business_id"] != user.business_id):
+    if row is None or (user.is_business and row["business_id"] != user.business_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such return")
     if write:
-        if not (user.role == "EXPORTER" or user.can_edit_register):
+        if not (user.is_business or user.can_edit_register):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Read-only account")
         if row["status"] not in EDITABLE:
             raise HTTPException(status.HTTP_409_CONFLICT, f"A {row['status'].lower()} return cannot be changed")
@@ -95,7 +98,7 @@ def list_returns(user: AnyUser, conn: Conn,
                  business_id: uuid.UUID | None = None) -> list[dict]:
     _require_returns_user(user)
     where, params = ["TRUE"], []
-    if user.role == "EXPORTER":
+    if user.is_business:
         where.append("r.business_id = %s")
         params.append(user.business_id)
     elif business_id:
@@ -126,7 +129,7 @@ class ReturnCreate(BaseModel):
 @router.post("", status_code=201)
 def create_return(body: ReturnCreate, user: AnyUser, conn: Conn) -> dict:
     _require_returns_user(user)
-    if user.role == "EXPORTER":
+    if user.is_business:
         business_id = user.business_id
     elif user.can_edit_register:
         if body.business_id is None:
@@ -208,6 +211,7 @@ def update_return(return_id: uuid.UUID, body: ReturnUpdate, user: AnyUser, conn:
         raise HTTPException(422, "A nil return has no shipments")
     with conn.transaction():
         ret = _load(conn, user, return_id, write=True, lock=True)
+        require_commodities(conn, [c.commodity for c in body.consignments])
         start = ret["period"]
         end = _next_month(start)
         for i, c in enumerate(body.consignments, 1):
@@ -274,15 +278,6 @@ def review_return(return_id: uuid.UUID, body: ReviewIn, user: Registry, conn: Co
 # ------------------------------------------------------------------ detail and reconciliation
 
 
-def _levy(settings, lines: list[dict]) -> dict | None:
-    if not settings.levy_enabled:
-        return None
-    rate = settings.levy_rate_toea_per_kg
-    kg = sum(c["quantity_kg"] for c in lines if c["commodity"] in settings.levy_commodities)
-    return {"rate_toea_per_kg": rate, "commodities": list(settings.levy_commodities),
-            "kg": kg, "amount_toea": round(kg * rate)}
-
-
 def reconcile(conn, ret: dict, lines: list[dict], tolerance_pct: float) -> dict:
     """Compares a return with field records. Returns figures and a list of checks."""
     checks: list[dict] = []
@@ -340,7 +335,8 @@ def reconcile(conn, ret: dict, lines: list[dict], tolerance_pct: float) -> dict:
         (ret["business_id"],),
     ).fetchall()]
     export_licence = conn.execute(
-        "SELECT licence_no FROM licences WHERE business_id = %s AND licence_type = 'EXPORTER'"
+        "SELECT licence_no FROM licences WHERE business_id = %s"
+        " AND licence_type IN (SELECT code FROM licence_types WHERE 'EXPORT' = ANY (permits))"
         " AND status IN ('ACTIVE', 'SUSPENDED', 'REVOKED') AND issued_on < %s AND expires_on >= %s"
         " ORDER BY expires_on DESC LIMIT 1",
         (ret["business_id"], end, start),
@@ -382,11 +378,11 @@ def get_return(return_id: uuid.UUID, request: Request, user: AnyUser, conn: Conn
     out = {k: v for k, v in ret.items() if k not in ("period", "created_by", "submitted_by", "reviewed_by")}
     out["period"] = ret["period_label"]
     out["due_on"] = _due_date(ret["period"], settings.return_due_day)
-    out["editable"] = ret["status"] in EDITABLE and (user.role == "EXPORTER" or user.can_edit_register)
+    out["editable"] = ret["status"] in EDITABLE and (user.is_business or user.can_edit_register)
     out["consignments"] = lines
     out["documents"] = docs
     out["reconciliation"] = reconcile(conn, ret, lines, settings.return_tolerance_pct)
-    levy = _levy(settings, lines)
+    levy = return_levy(conn, lines)
     if levy is not None:
         out["levy"] = levy
     return out
@@ -475,7 +471,7 @@ def overview(period: str, request: Request, _: Staff, conn: Conn) -> dict:
         f"""
         WITH exporters AS (
             SELECT DISTINCT b.id, b.name FROM businesses b JOIN licences l ON l.business_id = b.id
-            WHERE l.licence_type = 'EXPORTER' AND l.status IN ('ACTIVE', 'SUSPENDED', 'REVOKED')
+            WHERE l.licence_type IN (SELECT code FROM licence_types WHERE 'EXPORT' = ANY (permits)) AND l.status IN ('ACTIVE', 'SUSPENDED', 'REVOKED')
               AND l.issued_on < %(end)s AND l.expires_on >= %(start)s
             UNION
             SELECT b.id, b.name FROM businesses b JOIN export_returns r ON r.business_id = b.id
@@ -511,13 +507,13 @@ def overview(period: str, request: Request, _: Staff, conn: Conn) -> dict:
     ).fetchone()
     out = {"period": period, "due_on": due, "exporters": rows, "declared_by_crop": by_crop,
            "field_records": field}
-    if settings.levy_enabled:
-        kg = conn.execute(
-            "SELECT coalesce(sum(c.quantity_kg), 0) AS kg FROM export_consignments c"
-            " JOIN export_returns r ON r.id = c.return_id"
-            " WHERE r.period = %s AND r.status IN ('SUBMITTED', 'ACCEPTED') AND c.commodity = ANY (%s)",
-            (start, list(settings.levy_commodities)),
-        ).fetchone()["kg"]
-        out["levy"] = {"rate_toea_per_kg": settings.levy_rate_toea_per_kg, "kg": kg,
-                       "amount_toea": round(kg * settings.levy_rate_toea_per_kg)}
+    lines = conn.execute(
+        "SELECT c.line_no, c.ship_date, c.commodity, c.grade, c.quantity_kg, c.fob_value_toea FROM export_consignments c"
+        " JOIN export_returns r ON r.id = c.return_id WHERE r.period = %s AND r.status IN ('SUBMITTED', 'ACCEPTED')",
+        (start,),
+    ).fetchall()
+    levy = return_levy(conn, lines)
+    if levy is not None:
+        out["levy"] = {"amount_toea": levy["amount_toea"], "kg": sum(ln["quantity_kg"] for ln in lines),
+                       "problems": len(levy["problems"])}
     return out

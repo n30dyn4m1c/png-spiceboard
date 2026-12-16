@@ -1,4 +1,3 @@
-from dataclasses import replace
 
 from .conftest import inspection, login_as, purchase
 from .test_register import _business, _licence
@@ -131,20 +130,19 @@ def test_viewer_reads_only_and_late_returns(admin, device):
     assert admin.post("/api/returns", json={"period": "2026-10", "business_id": ov["exporters"][0]["business_id"]}).status_code == 403
 
 
-def test_levy_only_when_switched_on(admin, device, app):
+def test_levy_appears_once_the_board_sets_rates(admin, device):
     bid = _exporter(admin, device)
     rid = admin.post("/api/returns", json={"period": PERIOD, "business_id": bid}).json()["id"]
     admin.put(f"/api/returns/{rid}", json={"consignments": [LINE, {**LINE, "commodity": "CARDAMOM", "lot_codes": []}]})
     admin.post(f"/api/returns/{rid}/submit")
     assert admin.get("/api/auth/features").json() == {"levy_enabled": False, "public_register": False}
 
-    original = app.state.settings
-    app.state.settings = replace(original, levy_enabled=True, levy_rate_toea_per_kg=1500)
-    try:
-        detail = admin.get(f"/api/returns/{rid}").json()
-        assert detail["levy"] == {"rate_toea_per_kg": 1500, "commodities": ["VANILLA"], "kg": 150.0,
-                                  "amount_toea": 225_000}
-        assert admin.get(f"/api/returns/overview/{PERIOD}").json()["levy"]["amount_toea"] == 225_000
-        assert admin.get("/api/auth/features").json()["levy_enabled"] is True
-    finally:
-        app.state.settings = original
+    # Vanilla K15/kg; cardamom has no rate yet, so its line is flagged rather than charged.
+    r = admin.post("/api/finance/levy-rates", json={"kind": "EXPORT", "commodity": "VANILLA", "rate": 1500,
+                                                    "effective_from": "2026-01-01"})
+    assert r.status_code == 201, r.text
+    detail = admin.get(f"/api/returns/{rid}").json()
+    assert detail["levy"]["amount_toea"] == 225_000
+    assert [p["code"] for p in detail["levy"]["problems"]] == ["RATE_MISSING"]
+    assert admin.get(f"/api/returns/overview/{PERIOD}").json()["levy"]["amount_toea"] == 225_000
+    assert admin.get("/api/auth/features").json()["levy_enabled"] is True

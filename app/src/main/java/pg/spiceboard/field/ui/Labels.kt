@@ -3,6 +3,12 @@ package pg.spiceboard.field.ui
 import androidx.annotation.StringRes
 import pg.spiceboard.field.R
 import pg.spiceboard.field.domain.AgeBand
+import pg.spiceboard.field.domain.AuditCheck
+import pg.spiceboard.field.domain.AuditOutcome
+import pg.spiceboard.field.domain.AuditStage
+import pg.spiceboard.field.domain.CaseType
+import pg.spiceboard.field.domain.PermissionReason
+import pg.spiceboard.field.domain.TradeActivity
 import pg.spiceboard.field.domain.BeanColour
 import pg.spiceboard.field.domain.Commodity
 import pg.spiceboard.field.domain.ExtensionTopic
@@ -46,6 +52,9 @@ fun Commodity.labelRes(): Int = when (this) {
     Commodity.CHILLI -> R.string.commodity_chilli
     Commodity.TURMERIC -> R.string.commodity_turmeric
     Commodity.GINGER -> R.string.commodity_ginger
+    Commodity.ANNATTO -> R.string.commodity_annatto
+    Commodity.CLOVES -> R.string.commodity_cloves
+    Commodity.MINT -> R.string.commodity_mint
     Commodity.OTHER -> R.string.commodity_other
 }
 
@@ -125,4 +134,72 @@ fun ExtensionTopic.labelRes(): Int = when (this) {
     ExtensionTopic.MARKETING_PRICES -> R.string.topic_marketing_prices
     ExtensionTopic.RECORD_KEEPING -> R.string.topic_record_keeping
     ExtensionTopic.OTHER -> R.string.topic_other
+}
+
+@StringRes
+fun CaseType.labelRes(): Int = when (this) {
+    CaseType.UNLICENSED_TRADING -> R.string.case_type_unlicensed_trading
+    CaseType.EXPIRED_LICENCE -> R.string.case_type_expired_licence
+    CaseType.TAMPERED_PRODUCT -> R.string.case_type_tampered_product
+    CaseType.IMMATURE_HARVEST -> R.string.case_type_immature_harvest
+    CaseType.BORDER_TRADE -> R.string.case_type_border_trade
+    CaseType.UNDERPAYMENT -> R.string.case_type_underpayment
+    CaseType.AUDIT_NON_COMPLIANCE -> R.string.case_type_audit_non_compliance
+    CaseType.UNPAID_LEVY -> R.string.case_type_unpaid_levy
+    CaseType.OTHER -> R.string.case_type_other
+}
+
+@StringRes
+fun AuditStage.labelRes(): Int = when (this) {
+    AuditStage.PRODUCTION_DRYING -> R.string.audit_stage_production_drying
+    AuditStage.HANDLING_GRADING -> R.string.audit_stage_handling_grading
+    AuditStage.PACKING -> R.string.audit_stage_packing
+    AuditStage.STORAGE -> R.string.audit_stage_storage
+    AuditStage.TRANSPORT -> R.string.audit_stage_transport
+}
+
+@StringRes
+fun AuditOutcome.labelRes(): Int = when (this) {
+    AuditOutcome.COMPLIANT -> R.string.audit_outcome_compliant
+    AuditOutcome.MINOR_ISSUES -> R.string.audit_outcome_minor_issues
+    AuditOutcome.NON_COMPLIANT -> R.string.audit_outcome_non_compliant
+}
+
+@StringRes
+fun AuditCheck.labelRes(): Int = when (this) {
+    AuditCheck.LICENCE_DISPLAYED -> R.string.audit_check_licence_displayed
+    AuditCheck.RECORDS_KEPT -> R.string.audit_check_records_kept
+    AuditCheck.HARVEST_MATURE -> R.string.audit_check_harvest_mature
+    AuditCheck.DRYING_RAISED_SURFACE -> R.string.audit_check_drying_raised_surface
+    AuditCheck.DRYING_COVERED_FROM_RAIN -> R.string.audit_check_drying_covered_from_rain
+    AuditCheck.GRADING_STANDARD_USED -> R.string.audit_check_grading_standard_used
+    AuditCheck.NO_MIXED_GRADES -> R.string.audit_check_no_mixed_grades
+    AuditCheck.CLEAN_HANDLING_AREA -> R.string.audit_check_clean_handling_area
+    AuditCheck.CLEAN_PACKAGING -> R.string.audit_check_clean_packaging
+    AuditCheck.LOTS_LABELLED -> R.string.audit_check_lots_labelled
+    AuditCheck.WEIGHTS_VERIFIED -> R.string.audit_check_weights_verified
+    AuditCheck.STORAGE_OFF_GROUND -> R.string.audit_check_storage_off_ground
+    AuditCheck.STORAGE_DRY_VENTILATED -> R.string.audit_check_storage_dry_ventilated
+    AuditCheck.PEST_CONTROL -> R.string.audit_check_pest_control
+    AuditCheck.TRANSPORT_COVERED -> R.string.audit_check_transport_covered
+    AuditCheck.TRANSPORT_DOCUMENTS -> R.string.audit_check_transport_documents
+    AuditCheck.NO_MIXED_LOADS -> R.string.audit_check_no_mixed_loads
+}
+
+@StringRes
+fun TradeActivity.labelRes(): Int = when (this) {
+    TradeActivity.TRADE -> R.string.activity_trade
+    TradeActivity.PROCESS -> R.string.activity_process
+    TradeActivity.EXPORT -> R.string.activity_export
+}
+
+@StringRes
+fun PermissionReason.labelRes(): Int = when (this) {
+    PermissionReason.NOT_FOUND -> R.string.permission_not_found
+    PermissionReason.REVOKED -> R.string.permission_revoked
+    PermissionReason.SUSPENDED -> R.string.permission_suspended
+    PermissionReason.NOT_YET_VALID -> R.string.permission_not_yet_valid
+    PermissionReason.EXPIRED -> R.string.permission_expired
+    PermissionReason.WRONG_TYPE -> R.string.permission_wrong_type
+    PermissionReason.COMMODITY_NOT_COVERED -> R.string.permission_commodity_not_covered
 }

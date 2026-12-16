@@ -25,8 +25,8 @@ async function loadReturns() {
   if (!month.value) month.value = previousMonth();
   $("#return-detail").hidden = true;
   $("#returns-list-card").hidden = false;
-  $("#ret-new").hidden = !(isExporter() || isRegistry());
-  if (isExporter()) return loadExporterReturns();
+  $("#ret-new").hidden = !(isBusiness() || isRegistry());
+  if (isBusiness()) return loadExporterReturns();
   return loadBoardReturns();
 }
 
@@ -58,7 +58,8 @@ async function loadBoardReturns() {
     tile("Declared exports", `${num(declared, 0)} kg`, ov.declared_by_crop.map((r) => `${COMMODITY_LABEL[r.commodity] || r.commodity} ${num(r.declared_kg, 0)} kg`).join(" · ") || "Nothing declared yet"),
     tile("Recorded in the field this month", `${num(ov.field_records.inspected_kg, 0)} kg`, "passed inspection",
       `${num(ov.field_records.purchased_kg, 0)} kg bought from farmers`),
-    ov.levy ? tile("Levy due", kina(ov.levy.amount_toea, 0), `${num(ov.levy.kg, 0)} kg at ${kina(ov.levy.rate_toea_per_kg)}/kg`) : null,
+    ov.levy ? tile("Export levy on returns", kina(ov.levy.amount_toea, 0),
+      `${num(ov.levy.kg, 0)} kg declared${ov.levy.problems ? `; ${ov.levy.problems} line(s) with no rate` : ""}`) : null,
   );
   $("#returns-table").replaceChildren(table([
     { label: "Exporter", value: (r) => el("button", { class: "link", onclick: () => openBusiness(r.business_id) }, r.business_name) },
@@ -75,7 +76,7 @@ async function loadBoardReturns() {
 
 $("#ret-month").addEventListener("change", () => loadTab());
 $("#ret-new").addEventListener("click", async () => {
-  if (isExporter()) return startReturn(null);
+  if (isBusiness()) return startReturn(null);
   const exporters = await api("api/register/businesses?kind=EXPORTER");
   openForm("Enter a paper return", [
     { name: "business_id", label: "Exporter", type: "select", required: true,
@@ -159,15 +160,17 @@ async function openReturn(id) {
   const facts = el("div", { class: "facts" },
     fact("Due", date(r.due_on)), fact("Declared", `${num(rec.declared_kg, 1)} kg`),
     fact("Lots named weigh", `${num(rec.inspected_kg_of_named_lots, 1)} kg`),
-    isExporter() ? null : fact("Officers logged purchases under its licences", `${num(rec.purchases_recorded_kg, 1)} kg`),
+    isBusiness() ? null : fact("Officers logged purchases under its licences", `${num(rec.purchases_recorded_kg, 1)} kg`),
     fact("Export licence", rec.export_licence_no || "none on record"),
     r.submitted_at ? fact("Submitted", dateTime(r.submitted_at)) : null);
-  const levy = r.levy ? el("div", { class: "facts" }, fact("Levy due", kina(r.levy.amount_toea)),
-    fact("on", `${num(r.levy.kg, 1)} kg of ${r.levy.commodities.map((c) => COMMODITY_LABEL[c] || c).join(", ")} at ${kina(r.levy.rate_toea_per_kg)}/kg`)) : null;
+  // Export levy at the Board's rates on each ship date. It is collected at export clearance.
+  const levy = r.levy ? el("div", {}, el("div", { class: "facts" }, fact("Export levy on these shipments", kina(r.levy.amount_toea)),
+    el("span", { class: "muted small" }, "Collected at export clearance, before shipping.")),
+    r.levy.problems.length ? el("ul", { class: "small" }, r.levy.problems.map((p) => el("li", {}, `Line ${p.line || "?"}: ${p.message}`))) : null) : null;
   const checks = el("div", {}, el("h3", {}, "Checks against field records"),
     rec.checks.length
       ? el("ul", { class: "checks" }, rec.checks.map((c) => el("li", {}, c.line ? `Shipment ${c.line}: ` : "", c.message,
-        CHECK_HELP[c.code] && isExporter() ? el("span", { class: "muted" }, ` ${CHECK_HELP[c.code]}`) : null)))
+        CHECK_HELP[c.code] && isBusiness() ? el("span", { class: "muted" }, ` ${CHECK_HELP[c.code]}`) : null)))
       : el("ul", { class: "checks" }, el("li", { class: "ok" }, r.nil_return ? "Nil return." : "No problems found.")));
 
   // Shipments

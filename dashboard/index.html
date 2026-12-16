@@ -30,7 +30,10 @@
         <button role="tab" data-tab="register">Licences</button>
         <button role="tab" data-tab="returns">Export returns</button>
         <button role="tab" data-tab="enforcement">Enforcement</button>
+        <button role="tab" data-tab="finance">Levy &amp; fund</button>
+        <button role="tab" data-tab="clearances">Export clearance</button>
         <button role="tab" data-tab="phones">Phones &amp; sync</button>
+        <button role="tab" data-tab="settings">Settings</button>
         <button role="tab" data-tab="staff" data-admin>Staff</button>
       </nav>
       <div class="user"><span id="user-name"></span> <button id="logout" class="link">Sign out</button></div>
@@ -202,10 +205,83 @@
           <div id="case-table" class="table-wrap"></div>
         </article>
         <article class="card">
+          <header class="card-head">
+            <h2>Site audits by Spice Inspectors</h2>
+            <div class="card-tools">
+              <label><span>Result</span>
+                <select id="audit-filter"><option value="">All</option><option value="NON_COMPLIANT">Non-compliant</option>
+                  <option value="MINOR_ISSUES">Minor issues</option><option value="COMPLIANT">Compliant</option></select>
+              </label>
+            </div>
+          </header>
+          <p class="muted small">Audits of production and drying, handling and grading, packing, storage and transport. A non-compliant audit opens a compliance case above automatically.</p>
+          <div id="audit-table" class="table-wrap"></div>
+        </article>
+        <article class="card">
           <header class="card-head"><h2>Purchases by buyers without a valid licence</h2></header>
           <p class="muted small">Purchases officers logged in the period where the buyer's licence number was missing, unknown, suspended or not valid on the day. A lead to follow up, not proof: the number may have been mistyped.</p>
           <div id="unlicensed-table" class="table-wrap"></div>
         </article>
+      </section>
+
+      <!-- Levy and Spice Stabilization Fund (finance.js) -->
+      <section id="tab-finance" class="tab" hidden>
+        <article class="card">
+          <header class="card-head"><h2>Spice Stabilization Fund</h2></header>
+          <p class="muted small">One ring-fenced account per regulated spice. The stabilization levy is collected on exports while a spice's reference price is at or above its levy trigger, and credited to that spice's account only. When the price falls below the bounty floor, growers of that spice may be paid a bounty from the same account, never from another spice's. Price bands and rates are placeholders until the Board sets them.</p>
+          <div id="fund-table" class="table-wrap"></div>
+        </article>
+        <article class="card">
+          <header class="card-head">
+            <h2>Levy rates</h2>
+            <div class="card-tools"><button class="primary" id="levy-add" data-finance>Add a rate</button></div>
+          </header>
+          <p class="muted small">Export levy and stabilization levy by spice and, optionally, grade: per kg or as a percentage of FOB value, with dates. A grade's own rate beats the all-grades rate. Phones get the rates on their next sync to show estimates.</p>
+          <div id="levy-table" class="table-wrap"></div>
+        </article>
+        <article class="card">
+          <header class="card-head">
+            <h2>Grower bounties</h2>
+            <div class="card-tools">
+              <label><span>Show</span>
+                <select id="bounty-filter"><option value="">All</option><option value="ASSESSED">Assessed</option>
+                  <option value="APPROVED">Approved</option><option value="PAID">Paid</option></select>
+              </label>
+              <button class="primary" id="bounty-add" data-finance>Assess a bounty</button>
+            </div>
+          </header>
+          <p class="muted small">A second finance officer approves each bounty; payment is refused if the spice's own account cannot cover it.</p>
+          <div id="bounty-table" class="table-wrap"></div>
+        </article>
+      </section>
+
+      <!-- Export clearance (finance.js) -->
+      <section id="tab-clearances" class="tab" hidden>
+        <article class="card" id="verify-card">
+          <header class="card-head"><h2>Check a shipment</h2></header>
+          <form id="verify-form" class="inline-form">
+            <label>Clearance no. (EC-…) or invoice no. <input name="q" required maxlength="100"></label>
+            <button class="primary" type="submit">Check</button>
+          </form>
+          <div id="verify-result" hidden></div>
+          <p class="muted small">For PNG Customs. A spice shipment may leave only with a Board clearance. If the stabilization levy is unpaid it is a prohibited export under the Customs Act 1951.</p>
+        </article>
+        <article class="card" id="clearance-list-card">
+          <header class="card-head">
+            <h2>Clearance applications</h2>
+            <div class="card-tools">
+              <label><span>Status</span>
+                <select id="clearance-filter"><option value="">All</option><option value="PROHIBITED">Prohibited export</option>
+                  <option value="AWAITING_PAYMENT">Export levy unpaid</option><option value="BLOCKED">Blocked</option>
+                  <option value="READY">Ready to issue</option><option value="CLEARED">Cleared</option></select>
+              </label>
+              <button class="primary" id="clearance-add">Apply for clearance</button>
+            </div>
+          </header>
+          <p class="muted small">Before each shipment. Cleared only when the exporter holds an export licence covering every regulated spice, and the export levy and stabilization levy are paid.</p>
+          <div id="clearance-table" class="table-wrap"></div>
+        </article>
+        <article class="card" id="clearance-detail" hidden></article>
       </section>
 
       <!-- Phones and sync -->
@@ -232,6 +308,26 @@
         </article>
       </section>
 
+      <!-- Settings: Board reference data (settings.js) -->
+      <section id="tab-settings" class="tab" hidden>
+        <article class="card">
+          <header class="card-head">
+            <h2>Regulated commodities</h2>
+            <div class="card-tools"><button class="primary" id="commodity-add" data-admin>Add a commodity</button></div>
+          </header>
+          <p class="muted small">The spices the Board regulates under the Spice Industry Act, in its three groups. Phones get this list on their next sync. Codes never change: hide a commodity instead of deleting it. Grade limits are placeholders until the Board confirms its grading standard.</p>
+          <div id="commodity-table" class="table-wrap"></div>
+        </article>
+        <article class="card">
+          <header class="card-head">
+            <h2>Licence types</h2>
+            <div class="card-tools"><button class="primary" id="licence-type-add" data-admin>Add a licence type</button></div>
+          </header>
+          <p class="muted small">What each kind of licence allows (buy and sell, process, export), how long it runs and its fee. Phones use this to judge licences offline. Fees and terms are placeholders until the Board confirms them.</p>
+          <div id="licence-type-table" class="table-wrap"></div>
+        </article>
+      </section>
+
       <!-- Staff -->
       <section id="tab-staff" class="tab" hidden>
         <article class="card">
@@ -248,11 +344,15 @@
               <select name="role">
                 <option value="VIEWER">Viewer (read only)</option>
                 <option value="REGISTRY">Register staff (licences, returns, cases)</option>
+                <option value="INSPECTOR">Spice Inspector (audits, cases)</option>
+                <option value="FINANCE">Finance (levies, fund, clearances)</option>
                 <option value="ADMIN">Admin</option>
                 <option value="EXPORTER">Exporter (own returns only)</option>
+                <option value="OPERATOR">Buyer / processor (own business only)</option>
+                <option value="CUSTOMS">PNG Customs (check clearances only)</option>
               </select>
             </label>
-            <label id="staff-business-label" hidden>Exporter <select name="business_id" id="staff-business"></select></label>
+            <label id="staff-business-label" hidden>Business <select name="business_id" id="staff-business"></select></label>
             <button class="primary" type="submit">Add</button>
           </form>
           <p id="staff-msg" class="small" role="status"></p>
@@ -294,5 +394,7 @@
   <script src="register.js"></script>
   <script src="returns.js"></script>
   <script src="enforcement.js"></script>
+  <script src="finance.js"></script>
+  <script src="settings.js"></script>
 </body>
 </html>

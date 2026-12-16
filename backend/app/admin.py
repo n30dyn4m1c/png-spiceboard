@@ -11,7 +11,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, model_validator
 
 from .audit import audit
-from .auth import Admin, Conn, Staff, create_staff_user
+from .auth import BUSINESS_ROLES, Admin, Conn, Staff, create_staff_user
 from .security import hash_password, new_enrollment_code, token_hash
 
 router = APIRouter(prefix="/api/admin")
@@ -107,13 +107,13 @@ class StaffIn(BaseModel):
     email: Annotated[str, Field(min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+$")]
     display_name: Annotated[str, Field(min_length=1, max_length=200)]
     password: Annotated[str, Field(min_length=10, max_length=200)]
-    role: Literal["ADMIN", "REGISTRY", "VIEWER", "EXPORTER"] = "VIEWER"
+    role: Literal["ADMIN", "REGISTRY", "INSPECTOR", "FINANCE", "VIEWER", "EXPORTER", "OPERATOR", "CUSTOMS"] = "VIEWER"
     business_id: uuid.UUID | None = None
 
     @model_validator(mode="after")
     def _exporter_needs_business(self):
-        if (self.role == "EXPORTER") != (self.business_id is not None):
-            raise ValueError("an exporter account needs a business, and only exporter accounts have one")
+        if (self.role in BUSINESS_ROLES) != (self.business_id is not None):
+            raise ValueError("an exporter or operator account needs a business, and only those accounts have one")
         return self
 
 
@@ -122,7 +122,7 @@ def list_staff(_: Admin, conn: Conn) -> list[dict]:
     return conn.execute(
         "SELECT u.id, u.email, u.display_name, u.role, u.active, u.created_at, u.business_id,"
         " b.name AS business_name FROM staff_users u LEFT JOIN businesses b ON b.id = u.business_id"
-        " ORDER BY u.role = 'EXPORTER', u.display_name"
+        " ORDER BY u.role IN ('EXPORTER', 'OPERATOR'), u.display_name"
     ).fetchall()
 
 
