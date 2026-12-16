@@ -5,11 +5,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import pg.spiceboard.field.data.model.ComplianceCase
 import pg.spiceboard.field.data.model.Farmer
+import pg.spiceboard.field.data.model.SiteAudit
 import pg.spiceboard.field.data.model.Plot
 import pg.spiceboard.field.data.model.Purchase
 import pg.spiceboard.field.data.model.RecordMeta
 import pg.spiceboard.field.data.model.User
+import pg.spiceboard.field.domain.AuditOutcome
+import pg.spiceboard.field.domain.AuditStage
+import pg.spiceboard.field.domain.CaseType
 import pg.spiceboard.field.domain.Commodity
 import pg.spiceboard.field.domain.Gender
 import pg.spiceboard.field.domain.GeoPoint
@@ -35,7 +40,7 @@ class SyncJsonTest {
         plots: List<Plot> = emptyList(),
         purchases: List<Purchase> = emptyList(),
         officers: List<User> = emptyList(),
-    ) = SyncBatch(farmers, plots, emptyList(), emptyList(), purchases, emptyList(), officers)
+    ) = SyncBatch(farmers, plots, emptyList(), emptyList(), purchases, emptyList(), officers = officers)
 
     @Test fun farmerUsesColumnNamesMillisAndExplicitNulls() {
         val json = SyncJson.encode(batch(farmers = listOf(farmer)))
@@ -102,5 +107,32 @@ class SyncJsonTest {
 
     @Test fun everyTableHasAWireKey() {
         assertEquals(RecordTable.entries.toSet(), SyncJson.tableKeys.keys)
+    }
+
+    @Test fun siteAuditAndItsCaseUseServerColumnNames() {
+        val case = ComplianceCase(
+            id = "c1", caseDate = 1_733_000_000_000, caseType = CaseType.AUDIT_NON_COMPLIANCE, businessName = "Wewak Spice",
+            licenceNo = "SB-1", peopleInvolved = null, commodity = Commodity.CLOVES, quantityKg = null,
+            description = "Mould in store", actionTaken = null, photos = emptyList(), locationName = null,
+            latitude = null, longitude = null, gpsAccuracyM = null, meta = meta,
+        )
+        val audit = SiteAudit(
+            id = "a1", auditDate = 1_733_000_000_000, businessName = "Wewak Spice", licenceNo = "SB-1",
+            stage = AuditStage.STORAGE, commodity = Commodity.CLOVES, failedChecks = listOf("PEST_CONTROL"),
+            outcome = AuditOutcome.NON_COMPLIANT, findings = "Mould in store", correctiveAction = null,
+            followUpDate = null, lotCodes = listOf("CLV-1"), caseId = "c1", photos = emptyList(), locationName = null,
+            latitude = -3.55, longitude = 143.63, gpsAccuracyM = 8f, meta = meta,
+        )
+        val json = SyncJson.encode(SyncBatch(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), listOf(case), listOf(audit)))
+        val c = json.getJSONArray("compliance_cases").getJSONObject(0)
+        assertEquals("AUDIT_NON_COMPLIANCE", c.getString("case_type"))
+        assertEquals("CLOVES", c.getString("commodity"))
+        val a = json.getJSONArray("site_audits").getJSONObject(0)
+        assertEquals("STORAGE", a.getString("stage"))
+        assertEquals("NON_COMPLIANT", a.getString("outcome"))
+        assertEquals("PEST_CONTROL", a.getJSONArray("failed_checks").getString(0))
+        assertEquals("c1", a.getString("case_id"))
+        assertTrue(a.isNull("follow_up_date"))
+        assertEquals(3, a.getInt("version"))
     }
 }

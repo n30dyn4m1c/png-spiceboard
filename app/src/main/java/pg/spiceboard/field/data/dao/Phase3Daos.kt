@@ -9,6 +9,7 @@ import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import pg.spiceboard.field.data.model.ComplianceCase
 import pg.spiceboard.field.data.model.ReferenceRow
+import pg.spiceboard.field.data.model.SiteAudit
 import pg.spiceboard.field.data.model.RegisterLicence
 import pg.spiceboard.field.data.model.UploadedPhoto
 
@@ -89,4 +90,31 @@ interface ReferenceDao {
 
     @Query("SELECT * FROM reference_data WHERE kind = :kind")
     fun observe(kind: String): Flow<ReferenceRow?>
+}
+
+@Dao
+interface AuditDao {
+    @Upsert
+    suspend fun upsert(audit: SiteAudit)
+
+    @Query("SELECT * FROM site_audits WHERE deleted = 0 ORDER BY audit_date DESC, created_at DESC LIMIT :limit")
+    fun recent(limit: Int): Flow<List<SiteAudit>>
+
+    @Query("SELECT COUNT(*) FROM site_audits WHERE sync_status = 'PENDING'")
+    fun pendingCount(): Flow<Int>
+
+    @Query("SELECT * FROM site_audits WHERE sync_status = 'PENDING' LIMIT :limit")
+    suspend fun pending(limit: Int): List<SiteAudit>
+
+    @Query("UPDATE site_audits SET sync_status = 'SYNCED', synced_at = :at WHERE id = :id AND version = :version")
+    suspend fun markSynced(id: String, version: Int, at: Long): Int
+
+    @Query("UPDATE site_audits SET sync_status = 'CONFLICT' WHERE id = :id AND version = :version")
+    suspend fun markConflict(id: String, version: Int): Int
+
+    @Query("SELECT COUNT(*) FROM site_audits WHERE sync_status = 'CONFLICT'")
+    fun conflictCount(): Flow<Int>
+
+    @Query("SELECT photos FROM site_audits WHERE photos != ''")
+    suspend fun photoLists(): List<String>
 }

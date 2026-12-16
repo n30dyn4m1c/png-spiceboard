@@ -26,7 +26,9 @@ SellerType = Literal["FARMER", "GROUP", "OTHER"]
 AreaSource = Literal["ESTIMATED", "GPS_BOUNDARY"]
 QualityGrade = Literal["A", "B", "C", "D", "REJECT"]
 CaseType = Literal["UNLICENSED_TRADING", "EXPIRED_LICENCE", "TAMPERED_PRODUCT", "IMMATURE_HARVEST",
-                   "BORDER_TRADE", "UNDERPAYMENT", "OTHER"]
+                   "BORDER_TRADE", "UNDERPAYMENT", "AUDIT_NON_COMPLIANCE", "UNPAID_LEVY", "OTHER"]
+AuditStage = Literal["PRODUCTION_DRYING", "HANDLING_GRADING", "PACKING", "STORAGE", "TRANSPORT"]
+AuditOutcome = Literal["COMPLIANT", "MINOR_ISSUES", "NON_COMPLIANT"]
 BeanColour = Literal["DARK_BROWN_BLACK", "BROWN", "REDDISH_BROWN", "LIGHT_OR_PATCHY", "GREEN_UNCURED"]
 
 Id = Annotated[str, Field(min_length=1, max_length=64)]
@@ -228,6 +230,28 @@ class ComplianceCaseIn(_Located):
     _time_fields = ("created_at", "updated_at", "case_date")
 
 
+class SiteAuditIn(_Located):
+    """A Spice Inspector's audit of a site or process stage (schema 4). Failed checks are plain
+    codes, like extension topics, so codes added later never break an older server."""
+
+    audit_date: EpochMs
+    business_name: Annotated[str, Field(min_length=1, max_length=200)]
+    licence_no: ShortText | None = None
+    stage: AuditStage
+    commodity: Commodity | None = None
+    failed_checks: Annotated[list[Annotated[str, Field(max_length=64)]], Field(max_length=50)] = []
+    outcome: AuditOutcome
+    findings: LongText | None = None
+    corrective_action: LongText | None = None
+    follow_up_date: EpochMs | None = None
+    lot_codes: Annotated[list[Annotated[str, Field(max_length=64)]], Field(max_length=200)] = []
+    case_id: Id | None = None
+    photos: Annotated[list[ShortText], Field(max_length=50)] = []
+    location_name: ShortText | None = None
+
+    _time_fields = ("created_at", "updated_at", "audit_date", "follow_up_date")
+
+
 class OfficerIn(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -247,6 +271,7 @@ RECORD_TYPES: dict[str, tuple[str, type[_Record]]] = {
     "purchases": ("purchases", PurchaseIn),
     "inspections": ("inspection_lots", InspectionIn),
     "compliance_cases": ("compliance_cases", ComplianceCaseIn),
+    "site_audits": ("site_audits", SiteAuditIn),
 }
 
 MAX_RECORDS_PER_PUSH = 2000
@@ -267,6 +292,7 @@ class PushIn(BaseModel):
     purchases: list[dict] = []
     inspections: list[dict] = []
     compliance_cases: list[dict] = []
+    site_audits: list[dict] = []
 
 
 class EnrollIn(BaseModel):

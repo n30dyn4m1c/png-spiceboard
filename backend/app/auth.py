@@ -40,7 +40,10 @@ Conn = Annotated[object, Depends(get_conn)]
 # ------------------------------------------------------------------ staff
 
 
-BOARD_ROLES = ("ADMIN", "REGISTRY", "VIEWER")
+# Board staff. INSPECTOR: chief Spice Inspector (reads everything, reviews audits and cases).
+BOARD_ROLES = ("ADMIN", "REGISTRY", "INSPECTOR", "VIEWER")
+# A licensed business's own login: sees and submits only its own returns and clearances.
+BUSINESS_ROLES = ("EXPORTER", "OPERATOR")
 
 
 class StaffUser(BaseModel):
@@ -48,7 +51,8 @@ class StaffUser(BaseModel):
     email: str
     display_name: str
     role: str
-    # Set only for EXPORTER accounts: the business whose returns they may see and submit.
+    # Set only for business accounts (EXPORTER, OPERATOR): the business whose returns and
+    # clearances they may see and submit.
     business_id: uuid.UUID | None = None
     business_name: str | None = None
 
@@ -57,8 +61,16 @@ class StaffUser(BaseModel):
         return self.role in BOARD_ROLES
 
     @property
+    def is_business(self) -> bool:
+        return self.role in BUSINESS_ROLES
+
+    @property
     def can_edit_register(self) -> bool:
         return self.role in ("ADMIN", "REGISTRY")
+
+    @property
+    def can_review_cases(self) -> bool:
+        return self.role in ("ADMIN", "REGISTRY", "INSPECTOR")
 
 
 def current_user(request: Request, conn: Conn) -> StaffUser:
@@ -91,6 +103,12 @@ def require_registry(user: Annotated[StaffUser, Depends(current_staff)]) -> Staf
     return user
 
 
+def require_case_reviewer(user: Annotated[StaffUser, Depends(current_staff)]) -> StaffUser:
+    if not user.can_review_cases:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Register staff or inspectors only")
+    return user
+
+
 def require_admin(user: Annotated[StaffUser, Depends(current_staff)]) -> StaffUser:
     if user.role != "ADMIN":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Admins only")
@@ -100,6 +118,7 @@ def require_admin(user: Annotated[StaffUser, Depends(current_staff)]) -> StaffUs
 AnyUser = Annotated[StaffUser, Depends(current_user)]
 Staff = Annotated[StaffUser, Depends(current_staff)]
 Registry = Annotated[StaffUser, Depends(require_registry)]
+CaseReviewer = Annotated[StaffUser, Depends(require_case_reviewer)]
 Admin = Annotated[StaffUser, Depends(require_admin)]
 
 

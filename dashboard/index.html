@@ -203,6 +203,19 @@
           <div id="case-table" class="table-wrap"></div>
         </article>
         <article class="card">
+          <header class="card-head">
+            <h2>Site audits by Spice Inspectors</h2>
+            <div class="card-tools">
+              <label><span>Result</span>
+                <select id="audit-filter"><option value="">All</option><option value="NON_COMPLIANT">Non-compliant</option>
+                  <option value="MINOR_ISSUES">Minor issues</option><option value="COMPLIANT">Compliant</option></select>
+              </label>
+            </div>
+          </header>
+          <p class="muted small">Audits of production and drying, handling and grading, packing, storage and transport. A non-compliant audit opens a compliance case above automatically.</p>
+          <div id="audit-table" class="table-wrap"></div>
+        </article>
+        <article class="card">
           <header class="card-head"><h2>Purchases by buyers without a valid licence</h2></header>
           <p class="muted small">Purchases officers logged in the period where the buyer's licence number was missing, unknown, suspended or not valid on the day. A lead to follow up, not proof: the number may have been mistyped.</p>
           <div id="unlicensed-table" class="table-wrap"></div>
@@ -243,6 +256,14 @@
           <p class="muted small">The spices the Board regulates under the Spice Industry Act, in its three groups. Phones get this list on their next sync. Codes never change: hide a commodity instead of deleting it. Grade limits are placeholders until the Board confirms its grading standard.</p>
           <div id="commodity-table" class="table-wrap"></div>
         </article>
+        <article class="card">
+          <header class="card-head">
+            <h2>Licence types</h2>
+            <div class="card-tools"><button class="primary" id="licence-type-add" data-admin>Add a licence type</button></div>
+          </header>
+          <p class="muted small">What each kind of licence allows (buy and sell, process, export), how long it runs and its fee. Phones use this to judge licences offline. Fees and terms are placeholders until the Board confirms them.</p>
+          <div id="licence-type-table" class="table-wrap"></div>
+        </article>
       </section>
 
       <!-- Staff -->
@@ -261,11 +282,13 @@
               <select name="role">
                 <option value="VIEWER">Viewer (read only)</option>
                 <option value="REGISTRY">Register staff (licences, returns, cases)</option>
+                <option value="INSPECTOR">Spice Inspector (audits, cases)</option>
                 <option value="ADMIN">Admin</option>
                 <option value="EXPORTER">Exporter (own returns only)</option>
+                <option value="OPERATOR">Buyer / processor (own business only)</option>
               </select>
             </label>
-            <label id="staff-business-label" hidden>Exporter <select name="business_id" id="staff-business"></select></label>
+            <label id="staff-business-label" hidden>Business <select name="business_id" id="staff-business"></select></label>
             <button class="primary" type="submit">Add</button>
           </form>
           <p id="staff-msg" class="small" role="status"></p>

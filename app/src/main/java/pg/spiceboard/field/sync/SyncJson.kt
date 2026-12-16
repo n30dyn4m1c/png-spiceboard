@@ -2,6 +2,7 @@ package pg.spiceboard.field.sync
 
 import org.json.JSONArray
 import org.json.JSONObject
+import pg.spiceboard.field.data.model.ComplianceCase
 import pg.spiceboard.field.data.model.Farmer
 import pg.spiceboard.field.data.model.Harvest
 import pg.spiceboard.field.data.model.InspectionLot
@@ -10,6 +11,7 @@ import pg.spiceboard.field.data.model.Purchase
 import pg.spiceboard.field.data.model.RecordMeta
 import pg.spiceboard.field.data.model.User
 import pg.spiceboard.field.data.model.RegisterLicence
+import pg.spiceboard.field.data.model.SiteAudit
 import pg.spiceboard.field.data.model.Visit
 import pg.spiceboard.field.domain.AgeBand
 import pg.spiceboard.field.domain.AreaSource
@@ -41,6 +43,8 @@ object SyncJson {
         RecordTable.HARVEST to "harvests",
         RecordTable.PURCHASE to "purchases",
         RecordTable.INSPECTION to "inspections",
+        RecordTable.CASE to "compliance_cases",
+        RecordTable.AUDIT to "site_audits",
     )
     private val tablesByKey = tableKeys.entries.associate { (k, v) -> v to k }
 
@@ -53,6 +57,8 @@ object SyncJson {
         put("harvests", JSONArray(batch.harvests.map(::harvest)))
         put("purchases", JSONArray(batch.purchases.map(::purchase)))
         put("inspections", JSONArray(batch.inspections.map(::inspection)))
+        put("compliance_cases", JSONArray(batch.cases.map(::complianceCase)))
+        put("site_audits", JSONArray(batch.audits.map(::siteAudit)))
     }
 
     /** Parses the server's {"accepted": [...], "conflicts": [...]} answer. */
@@ -201,6 +207,39 @@ object SyncJson {
         put("photos", JSONArray(i.photos))
         location(i.latitude, i.longitude, i.gpsAccuracyM)
         putOrNull("notes", i.notes)
+    }
+
+    private fun complianceCase(c: ComplianceCase) = base(c.id, c.meta).apply {
+        put("case_date", c.caseDate)
+        put("case_type", c.caseType.name)
+        putOrNull("business_name", c.businessName)
+        putOrNull("licence_no", c.licenceNo)
+        putOrNull("people_involved", c.peopleInvolved)
+        putOrNull("commodity", c.commodity?.name)
+        putOrNull("quantity_kg", c.quantityKg)
+        put("description", c.description)
+        putOrNull("action_taken", c.actionTaken)
+        put("photos", JSONArray(c.photos))
+        putOrNull("location_name", c.locationName)
+        location(c.latitude, c.longitude, c.gpsAccuracyM)
+    }
+
+    private fun siteAudit(a: SiteAudit) = base(a.id, a.meta).apply {
+        put("audit_date", a.auditDate)
+        put("business_name", a.businessName)
+        putOrNull("licence_no", a.licenceNo)
+        put("stage", a.stage.name)
+        putOrNull("commodity", a.commodity?.name)
+        put("failed_checks", JSONArray(a.failedChecks))
+        put("outcome", a.outcome.name)
+        putOrNull("findings", a.findings)
+        putOrNull("corrective_action", a.correctiveAction)
+        putOrNull("follow_up_date", a.followUpDate)
+        put("lot_codes", JSONArray(a.lotCodes))
+        putOrNull("case_id", a.caseId)
+        put("photos", JSONArray(a.photos))
+        putOrNull("location_name", a.locationName)
+        location(a.latitude, a.longitude, a.gpsAccuracyM)
     }
 
     // ---------------------------------------------------------------- pull (GET /api/v1/sync/pull)

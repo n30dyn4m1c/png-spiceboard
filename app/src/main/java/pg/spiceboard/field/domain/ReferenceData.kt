@@ -8,7 +8,10 @@ package pg.spiceboard.field.domain
 data class ReferenceData(
     val commodities: List<CommoditySpec> = emptyList(),
     val gradeRules: List<GradeRule> = emptyList(),
+    val licenceTypes: List<LicenceTypeSpec> = emptyList(),
 ) {
+    val effectiveLicenceTypes: List<LicenceTypeSpec> get() = licenceTypes.ifEmpty { TradePermission.DEFAULT_TYPES }
+
     val effectiveCommodities: List<CommoditySpec> get() = CommodityCatalog.effective(commodities)
 
     fun gradingFor(commodity: Commodity): GradingScheme = CommodityCatalog.grading(effectiveCommodities, commodity)

@@ -7,7 +7,7 @@ package pg.spiceboard.field.data.db
  * columns, types, NOT NULL and indexes. Never edit a step once released; add the next one.
  */
 object MigrationSql {
-    const val LATEST = 2
+    const val LATEST = 3
 
     /** Version 1 -> 2: Phase 3 tables (compliance cases, licence register copy, uploaded photos),
      *  reference data from the Board, and generic grading columns on inspections. */
@@ -30,8 +30,20 @@ object MigrationSql {
         "ALTER TABLE `inspection_lots` ADD COLUMN `defects_pct` REAL",
     )
 
+    /** Version 2 -> 3: Spice Inspectors' site audits (statutory alignment, licensing slice). */
+    val V2_TO_V3: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `site_audits` (`id` TEXT NOT NULL, `audit_date` INTEGER NOT NULL, " +
+            "`business_name` TEXT NOT NULL, `licence_no` TEXT, `stage` TEXT NOT NULL, `commodity` TEXT, " +
+            "`failed_checks` TEXT NOT NULL, `outcome` TEXT NOT NULL, `findings` TEXT, `corrective_action` TEXT, " +
+            "`follow_up_date` INTEGER, `lot_codes` TEXT NOT NULL, `case_id` TEXT, `photos` TEXT NOT NULL, " +
+            "`location_name` TEXT, `latitude` REAL, `longitude` REAL, `gps_accuracy_m` REAL, " +
+            META_COLUMNS + ", PRIMARY KEY(`id`))",
+        "CREATE INDEX IF NOT EXISTS `index_site_audits_sync_status` ON `site_audits` (`sync_status`)",
+        "CREATE INDEX IF NOT EXISTS `index_site_audits_audit_date` ON `site_audits` (`audit_date`)",
+    )
+
     /** Steps by starting version: STEPS[1] takes a version 1 database to version 2. */
-    val STEPS: Map<Int, List<String>> = mapOf(1 to V1_TO_V2)
+    val STEPS: Map<Int, List<String>> = mapOf(1 to V1_TO_V2, 2 to V2_TO_V3)
 
     /** RecordMeta's columns, as Room declares them for every field table. */
     private const val META_COLUMNS =

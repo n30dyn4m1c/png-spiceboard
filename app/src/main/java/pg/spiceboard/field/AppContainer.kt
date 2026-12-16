@@ -9,6 +9,7 @@ import pg.spiceboard.field.data.db.AppDatabase
 import pg.spiceboard.field.data.db.DatabaseKeyProvider
 import pg.spiceboard.field.data.repo.ActivityRepository
 import pg.spiceboard.field.data.repo.AuthRepository
+import pg.spiceboard.field.data.repo.EnforcementRepository
 import pg.spiceboard.field.data.repo.FarmerRepository
 import pg.spiceboard.field.data.repo.RecordStamper
 import pg.spiceboard.field.data.repo.ReferenceRepository
@@ -42,6 +43,7 @@ class AppContainer(app: Application) {
     val activities: ActivityRepository by lazy { ActivityRepository(database.visitDao(), database.harvestDao()) }
     val trade: TradeRepository by lazy { TradeRepository(database.purchaseDao(), database.inspectionDao()) }
     val serverConfig = ServerConfigStore(prefs)
+    val enforcement: EnforcementRepository by lazy { EnforcementRepository(database) }
     val reference: ReferenceRepository by lazy { ReferenceRepository(database.referenceDao()) }
     val sync: SyncRepository by lazy { SyncRepository(database, HttpRemoteApi(serverConfig), prefs, reference) }
 

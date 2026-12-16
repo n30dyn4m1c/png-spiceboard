@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from .audit import audit
-from .auth import Conn, Registry, Staff
+from .auth import CaseReviewer, Conn, Staff
 from .schemas import CaseType
 
 router = APIRouter(prefix="/api/cases")
@@ -79,7 +79,7 @@ class ReviewIn(BaseModel):
 
 
 @router.put("/{case_id}/review")
-def review_case(case_id: str, body: ReviewIn, user: Registry, conn: Conn) -> dict:
+def review_case(case_id: str, body: ReviewIn, user: CaseReviewer, conn: Conn) -> dict:
     with conn.transaction():
         if not conn.execute("SELECT 1 FROM compliance_cases WHERE id = %s", (case_id,)).fetchone():
             raise HTTPException(status.HTTP_404_NOT_FOUND, "No such case")

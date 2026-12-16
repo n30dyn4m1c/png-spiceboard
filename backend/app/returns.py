@@ -62,7 +62,7 @@ def _due_date(period: date, due_day: int) -> date:
 
 
 def _require_returns_user(user: StaffUser) -> None:
-    if not (user.is_board or user.role == "EXPORTER"):
+    if not (user.is_board or user.is_business):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not allowed")
 
 
@@ -75,10 +75,10 @@ def _load(conn, user: StaffUser, return_id: uuid.UUID, *, write: bool = False, l
         (return_id,),
     ).fetchone()
     # An exporter cannot tell another business's return from one that does not exist.
-    if row is None or (user.role == "EXPORTER" and row["business_id"] != user.business_id):
+    if row is None or (user.is_business and row["business_id"] != user.business_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such return")
     if write:
-        if not (user.role == "EXPORTER" or user.can_edit_register):
+        if not (user.is_business or user.can_edit_register):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Read-only account")
         if row["status"] not in EDITABLE:
             raise HTTPException(status.HTTP_409_CONFLICT, f"A {row['status'].lower()} return cannot be changed")
@@ -96,7 +96,7 @@ def list_returns(user: AnyUser, conn: Conn,
                  business_id: uuid.UUID | None = None) -> list[dict]:
     _require_returns_user(user)
     where, params = ["TRUE"], []
-    if user.role == "EXPORTER":
+    if user.is_business:
         where.append("r.business_id = %s")
         params.append(user.business_id)
     elif business_id:
@@ -127,7 +127,7 @@ class ReturnCreate(BaseModel):
 @router.post("", status_code=201)
 def create_return(body: ReturnCreate, user: AnyUser, conn: Conn) -> dict:
     _require_returns_user(user)
-    if user.role == "EXPORTER":
+    if user.is_business:
         business_id = user.business_id
     elif user.can_edit_register:
         if body.business_id is None:
@@ -384,7 +384,7 @@ def get_return(return_id: uuid.UUID, request: Request, user: AnyUser, conn: Conn
     out = {k: v for k, v in ret.items() if k not in ("period", "created_by", "submitted_by", "reviewed_by")}
     out["period"] = ret["period_label"]
     out["due_on"] = _due_date(ret["period"], settings.return_due_day)
-    out["editable"] = ret["status"] in EDITABLE and (user.role == "EXPORTER" or user.can_edit_register)
+    out["editable"] = ret["status"] in EDITABLE and (user.is_business or user.can_edit_register)
     out["consignments"] = lines
     out["documents"] = docs
     out["reconciliation"] = reconcile(conn, ret, lines, settings.return_tolerance_pct)

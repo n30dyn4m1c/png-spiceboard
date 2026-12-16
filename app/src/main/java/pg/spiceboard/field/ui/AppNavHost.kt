@@ -9,6 +9,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import pg.spiceboard.field.data.model.User
 import pg.spiceboard.field.ui.auth.OfficerSetupScreen
+import pg.spiceboard.field.ui.enforcement.CaseFormScreen
+import pg.spiceboard.field.ui.enforcement.LicenceCheckScreen
+import pg.spiceboard.field.ui.enforcement.SiteAuditFormScreen
 import pg.spiceboard.field.ui.farmer.FarmerDetailScreen
 import pg.spiceboard.field.ui.farmer.FarmerFormScreen
 import pg.spiceboard.field.ui.farmer.FarmerListScreen
@@ -35,6 +38,9 @@ object Routes {
     const val RECORDS = "records"
     const val ADD_OFFICER = "add_officer"
     const val SERVER_SETUP = "server_setup"
+    const val LICENCE_CHECK = "licence_check"
+    const val SITE_AUDIT = "site_audit"
+    const val CASE_FORM = "case_form"
 
     fun farmerDetail(id: String) = "farmer/$id"
     fun farmerForm(id: String? = null) = if (id == null) "farmer_form" else "farmer_form?farmerId=$id"
@@ -87,5 +93,8 @@ fun AppNavHost(user: User, nav: NavHostController = rememberNavController()) {
         composable(Routes.RECORDS) { RecordsScreen(onBack = back, onOpenFarmer = { nav.navigate(Routes.farmerDetail(it)) }) }
         composable(Routes.ADD_OFFICER) { OfficerSetupScreen(firstRun = false, onDone = back, onBack = back) }
         composable(Routes.SERVER_SETUP) { ServerSetupScreen(onBack = back) }
+        composable(Routes.LICENCE_CHECK) { LicenceCheckScreen(onBack = back) }
+        composable(Routes.SITE_AUDIT) { SiteAuditFormScreen(onBack = back, onSaved = back) }
+        composable(Routes.CASE_FORM) { CaseFormScreen(onBack = back, onSaved = back) }
     }
 }

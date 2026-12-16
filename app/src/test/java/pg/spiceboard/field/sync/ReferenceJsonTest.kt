@@ -7,6 +7,8 @@ import pg.spiceboard.field.domain.Commodity
 import pg.spiceboard.field.domain.CommodityCategory
 import pg.spiceboard.field.domain.GradingScheme
 import pg.spiceboard.field.domain.QualityGrade
+import pg.spiceboard.field.domain.TradeActivity
+import pg.spiceboard.field.domain.TradePermission
 
 class ReferenceJsonTest {
     private val body = """
@@ -42,5 +44,19 @@ class ReferenceJsonTest {
     @Test fun emptySnapshotKeepsDefaults() {
         val ref = ReferenceJson.parse("{}")
         assertEquals(Commodity.entries.size, ref.selectableCommodities().size)
+    }
+
+    @Test fun parsesLicenceTypesAndFallsBackToDefaults() {
+        val ref = ReferenceJson.parse(
+            """{"licence_types": [
+                 {"code": "EXPORTER", "name": "Exporter", "permits": ["EXPORT", "TRADE", "FLY"], "term_months": 24, "active": true},
+                 {"name": "no code"}
+               ]}""",
+        )
+        assertEquals(1, ref.licenceTypes.size)
+        val t = ref.licenceTypes[0]
+        assertEquals(setOf(TradeActivity.EXPORT, TradeActivity.TRADE), t.permits)
+        assertEquals(24, t.termMonths)
+        assertEquals(TradePermission.DEFAULT_TYPES, ReferenceJson.parse("{}").effectiveLicenceTypes)
     }
 }

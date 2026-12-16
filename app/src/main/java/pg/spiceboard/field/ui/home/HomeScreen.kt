@@ -18,6 +18,9 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
@@ -68,6 +71,9 @@ private val tiles = listOf(
     Tile(R.string.home_harvest, Icons.Default.Star, Routes.harvestForm()),
     Tile(R.string.home_purchase, Icons.Default.ShoppingCart, Routes.purchaseForm()),
     Tile(R.string.home_inspection, Icons.Default.CheckCircle, Routes.inspectionForm()),
+    Tile(R.string.home_licence_check, Icons.Default.Search, Routes.LICENCE_CHECK),
+    Tile(R.string.home_site_audit, Icons.Default.Build, Routes.SITE_AUDIT),
+    Tile(R.string.home_report_case, Icons.Default.Warning, Routes.CASE_FORM),
     Tile(R.string.home_records, Icons.AutoMirrored.Filled.List, Routes.RECORDS),
 )
 

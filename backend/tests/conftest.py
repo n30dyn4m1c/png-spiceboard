@@ -25,7 +25,7 @@ ADMIN_PASSWORD = "correct horse battery"
 TABLES = [
     "sync_conflicts", "enrollment_codes", "staff_sessions", "devices", "officers", "farmers", "plots",
     "visits", "harvests", "purchases", "inspection_lots", "photos", "compliance_cases", "case_reviews",
-    "audit_log",
+    "audit_log", "site_audits",
 ]
 # Deleted rather than truncated: TRUNCATE ... CASCADE on businesses would also empty staff_users.
 REGISTER_TABLES = ["return_documents", "export_consignments", "export_returns", "licences", "businesses"]
@@ -169,4 +169,14 @@ def harvest(device_id: str, farmer_id: str, **kw) -> dict:
     return meta(device_id, **{
         "farmer_id": farmer_id, "plot_id": None, "harvest_date": NOW_MS - 7_200_000, "commodity": "VANILLA",
         "form": "GREEN", "quantity_kg": 12.5, "notes": None, **kw,
+    })
+
+
+def site_audit(device_id: str, **kw) -> dict:
+    return meta(device_id, **{
+        "audit_date": NOW_MS - 3_600_000, "business_name": "Sepik Spice Ltd", "licence_no": "SB-123",
+        "stage": "STORAGE", "commodity": "VANILLA", "failed_checks": [], "outcome": "COMPLIANT",
+        "findings": None, "corrective_action": None, "follow_up_date": None, "lot_codes": [], "case_id": None,
+        "photos": [], "location_name": "Wewak store", "latitude": -3.58, "longitude": 143.65,
+        "gps_accuracy_m": 8.0, **kw,
     })

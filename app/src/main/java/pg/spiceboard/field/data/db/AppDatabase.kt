@@ -8,6 +8,7 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import pg.spiceboard.field.data.dao.AuditDao
 import pg.spiceboard.field.data.dao.CaseDao
 import pg.spiceboard.field.data.dao.FarmerDao
 import pg.spiceboard.field.data.dao.HarvestDao
@@ -26,6 +27,7 @@ import pg.spiceboard.field.data.model.InspectionLot
 import pg.spiceboard.field.data.model.Plot
 import pg.spiceboard.field.data.model.Purchase
 import pg.spiceboard.field.data.model.ReferenceRow
+import pg.spiceboard.field.data.model.SiteAudit
 import pg.spiceboard.field.data.model.RegisterLicence
 import pg.spiceboard.field.data.model.UploadedPhoto
 import pg.spiceboard.field.data.model.User
@@ -36,6 +38,8 @@ import pg.spiceboard.field.data.model.Visit
         User::class, Farmer::class, Plot::class, Visit::class, Harvest::class, Purchase::class, InspectionLot::class,
         // Version 2
         ComplianceCase::class, RegisterLicence::class, UploadedPhoto::class, ReferenceRow::class,
+        // Version 3
+        SiteAudit::class,
     ],
     version = MigrationSql.LATEST,
     exportSchema = true,
@@ -50,6 +54,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun purchaseDao(): PurchaseDao
     abstract fun inspectionDao(): InspectionDao
     abstract fun caseDao(): CaseDao
+    abstract fun auditDao(): AuditDao
     abstract fun registerDao(): RegisterDao
     abstract fun photoUploadDao(): PhotoUploadDao
     abstract fun referenceDao(): ReferenceDao

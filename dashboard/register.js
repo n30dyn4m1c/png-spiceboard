@@ -3,6 +3,9 @@
 "use strict";
 
 const KIND_LABEL = { BUYER: "Buyer", PROCESSOR: "Processor", EXPORTER: "Exporter" };
+const ACTIVITY_LABEL = { TRADE: "Buy and sell", PROCESS: "Process", EXPORT: "Export" };
+/* Licence types are configured by the Board (Settings); the three seeded ones fall back to KIND_LABEL. */
+const licenceTypeLabel = (code) => ((state.reference.licence_types || []).find((t) => t.code === code) || {}).name || KIND_LABEL[code] || code;
 const LICENCE_STATUS = {
   APPLIED: ["Application", "warn"], ACTIVE: ["In force", "ok"], EXPIRED: ["Expired", "bad"],
   SUSPENDED: ["Suspended", "bad"], REVOKED: ["Revoked", "bad"], REJECTED: ["Rejected", ""],
@@ -77,7 +80,7 @@ async function loadRegister() {
   const open = (r) => el("button", { class: "link", onclick: () => openBusiness(r.business_id) }, r.business_name);
   $("#alert-applications").replaceChildren(table([
     { label: "Business", value: open },
-    { label: "Licence", value: (r) => KIND_LABEL[r.licence_type] + (r.renews_id ? " renewal" : "") },
+    { label: "Licence", value: (r) => licenceTypeLabel(r.licence_type) + (r.renews_id ? " renewal" : "") },
     { label: "Applied", value: (r) => date(r.applied_on) },
   ], alerts.applications, "No applications waiting."));
   $("#alert-expiring").replaceChildren(table([
@@ -93,7 +96,7 @@ async function loadRegister() {
     { label: "Name", value: (r) => el("button", { class: "link", onclick: () => openBusiness(r.id) }, r.name) },
     { label: "Kind", value: (r) => r.kinds.map((k) => KIND_LABEL[k]).join(", ") },
     { label: "Licences", wrap: true, value: (r) => (r.licences.length ? el("span", {}, r.licences.map((l) => el("span", { class: "lic" },
-      `${l.licence_no || KIND_LABEL[l.licence_type] + " application"} `, licenceBadge(l.status),
+      `${l.licence_no || licenceTypeLabel(l.licence_type) + " application"} `, licenceBadge(l.status),
       l.expires_on ? ` to ${date(l.expires_on)}  ` : "  "))) : el("span", { class: "muted" }, "None")) },
     { label: "IPA no.", value: (r) => r.ipa_no || "–" },
     { label: "Province", value: (r) => [r.province, r.district].filter(Boolean).join(", ") || "–" },
@@ -164,9 +167,10 @@ async function openBusiness(id) {
     b.notes ? el("p", { class: "small muted" }, b.notes) : null,
     reg ? el("div", { class: "actions-row" }, act("Edit details", () => businessForm(b)),
       act("Record a licence or application", () => licenceForm(b, null), "primary")) : null,
+    complianceBlock(b),
     el("h3", {}, "Licences"),
     table([
-      { label: "Type", value: (l) => KIND_LABEL[l.licence_type] }, { label: "Number", value: (l) => l.licence_no || "–" },
+      { label: "Type", value: (l) => licenceTypeLabel(l.licence_type) }, { label: "Number", value: (l) => l.licence_no || "–" },
       { label: "Status", value: (l) => el("span", {}, licenceBadge(l.effective_status), l.status_note ? ` ${l.status_note}` : "") },
       { label: "Issued", value: (l) => date(l.issued_on) }, { label: "Expires", value: (l) => date(l.expires_on) },
       { label: "Crops", value: (l) => (l.commodities.length ? l.commodities.map((c) => COMMODITY_LABEL[c] || c).join(", ") : "All spices") },
@@ -184,11 +188,29 @@ async function openBusiness(id) {
       el("p", { class: "muted small" }, b.accounts.length
         ? `Exporter logins: ${b.accounts.map((a) => `${a.display_name} (${a.email})${a.active ? "" : " deactivated"}`).join(", ")}`
         : "No exporter login yet. An admin can add one under Staff, so the exporter submits returns directly.")) : null,
+    b.audits && b.audits.length ? el("div", {}, el("h3", {}, "Site audits"), auditTable(b.audits, "")) : null,
   ].filter(Boolean));
   if (!dlg.open) dlg.showModal();
 }
 
-const LICENCE_TYPES = Object.entries(KIND_LABEL);
+/* Active-status compliance: what the business may do today under its licences, and its latest audit. */
+function complianceBlock(b) {
+  const c = b.compliance;
+  if (!c) return null;
+  const last = c.latest_audit;
+  return el("div", { class: "facts" },
+    ...Object.entries(ACTIVITY_LABEL).map(([a, label]) => el("span", {}, el("span", { class: "muted" }, label + " "),
+      c.may[a] ? badge("Licensed", "ok") : badge("Not licensed", "bad"))),
+    el("span", {}, el("span", { class: "muted" }, "Latest audit "), last
+      ? el("span", {}, date(last.audit_date), " ", auditBadge(last.outcome), last.follow_up_date ? ` follow-up ${date(last.follow_up_date)}` : "")
+      : el("b", {}, "None")));
+}
+
+/* [[code, name]] of the licence types the Board offers, for the licence form. */
+const LICENCE_TYPES = () => {
+  const active = (state.reference.licence_types || []).filter((t) => t.active);
+  return active.length ? active.map((t) => [t.code, t.name]) : Object.entries(KIND_LABEL);
+};
 const CROP_OPTIONS = () => commodityOptions(true);
 
 function licenceForm(b, l) {
@@ -196,7 +218,7 @@ function licenceForm(b, l) {
   openForm(l ? `Edit licence ${l.licence_no || ""}` : `Licence for ${b.name}`, [
     ...(l ? [] : [{ name: "status", label: "What are you recording?", type: "select", value: "APPLIED",
       options: [["APPLIED", "An application (approve it later)"], ["ACTIVE", "A licence already issued"]] }]),
-    { name: "licence_type", label: "Licence type", type: "select", value: l ? l.licence_type : (b.kinds[0] || "BUYER"), options: LICENCE_TYPES },
+    { name: "licence_type", label: "Licence type", type: "select", value: l ? l.licence_type : (b.kinds[0] || "BUYER"), options: LICENCE_TYPES() },
     { name: "licence_no", label: "Licence number", value: l && l.licence_no, hint: issued || !l ? "Needed once issued" : null },
     { name: "applied_on", label: "Applied on", type: "date", value: l && l.applied_on },
     { name: "issued_on", label: "Issued on", type: "date", value: l && l.issued_on },
@@ -223,7 +245,7 @@ function licenceForm(b, l) {
 function approveForm(b, l) {
   const today = new Date().toISOString().slice(0, 10);
   const yearEnd = `${today.slice(0, 4)}-12-31`;
-  openForm(`Approve ${KIND_LABEL[l.licence_type].toLowerCase()} licence for ${b.name}`, [
+  openForm(`Approve ${licenceTypeLabel(l.licence_type).toLowerCase()} licence for ${b.name}`, [
     { name: "licence_no", label: "Licence number", required: true, value: l.licence_no },
     { name: "issued_on", label: "Issued on", type: "date", required: true, value: l.issued_on || today },
     { name: "expires_on", label: "Expires on", type: "date", required: true, value: l.expires_on || yearEnd },

@@ -1,6 +1,43 @@
 /* Enforcement tab (plan module 8): compliance cases reported from phones, the office follow-up,
- * and purchases by buyers without a valid licence. Uses helpers from app.js and register.js. */
+ * Spice Inspectors' site audits, and purchases by buyers without a valid licence.
+ * Uses helpers from app.js and register.js. */
 "use strict";
+
+const AUDIT_STAGE_LABEL = {
+  PRODUCTION_DRYING: "Production and drying", HANDLING_GRADING: "Handling and grading", PACKING: "Packing",
+  STORAGE: "Storage", TRANSPORT: "Transport",
+};
+const AUDIT_OUTCOME_LABEL = { COMPLIANT: "Compliant", MINOR_ISSUES: "Minor issues", NON_COMPLIANT: "Non-compliant" };
+const AUDIT_CHECK_LABEL = {
+  LICENCE_DISPLAYED: "Licence shown", RECORDS_KEPT: "Purchase records", HARVEST_MATURE: "Mature harvest only",
+  DRYING_RAISED_SURFACE: "Raised drying surface", DRYING_COVERED_FROM_RAIN: "Drying covered from rain",
+  GRADING_STANDARD_USED: "Board grade standard", NO_MIXED_GRADES: "Grades not mixed", CLEAN_HANDLING_AREA: "Clean handling area",
+  CLEAN_PACKAGING: "Clean packaging", LOTS_LABELLED: "Lots labelled", WEIGHTS_VERIFIED: "Scales checked",
+  STORAGE_OFF_GROUND: "Stored off the ground", STORAGE_DRY_VENTILATED: "Dry, ventilated store", PEST_CONTROL: "No pests or mould",
+  TRANSPORT_COVERED: "Load covered", TRANSPORT_DOCUMENTS: "Movement papers", NO_MIXED_LOADS: "No fuel or chemicals in load",
+};
+
+const auditBadge = (outcome) => badge(AUDIT_OUTCOME_LABEL[outcome] || outcome,
+  { COMPLIANT: "ok", MINOR_ISSUES: "warn", NON_COMPLIANT: "bad" }[outcome]);
+
+function auditTable(rows, empty) {
+  return table([
+    { label: "Date", value: (r) => date(r.audit_date) },
+    { label: "Business", wrap: true, value: (r) => el("span", {}, r.business_name,
+      r.licence_no ? el("div", { class: "muted small" }, `licence ${r.licence_no}`) : null,
+      r.licence_no && !r.registered_business ? el("div", { class: "muted small" }, "Licence number not in the register") : null) },
+    { label: "Stage", value: (r) => AUDIT_STAGE_LABEL[r.stage] || r.stage },
+    { label: "Spice", value: (r) => (r.commodity ? COMMODITY_LABEL[r.commodity] || r.commodity : "–") },
+    { label: "Result", value: (r) => auditBadge(r.outcome) },
+    { label: "Failed checks", wrap: true, value: (r) => (r.failed_checks.length
+      ? r.failed_checks.map((c) => AUDIT_CHECK_LABEL[c] || c).join(", ") : "None") },
+    { label: "Findings", wrap: true, value: (r) => el("span", {}, r.findings || "–",
+      r.corrective_action ? el("div", { class: "muted small" }, `To fix: ${r.corrective_action}`) : null) },
+    { label: "Follow-up", value: (r) => el("span", {}, r.follow_up_date ? date(r.follow_up_date) : "–",
+      r.case_status ? el("div", { class: "small" }, `Case: ${CASE_STATUS_LABEL[r.case_status] || r.case_status}`) : null) },
+    { label: "Inspector", value: (r) => r.officer },
+  ], rows, empty);
+}
 
 async function loadEnforcement() {
   const open = $("#case-filter").value === "open";
@@ -8,9 +45,13 @@ async function loadEnforcement() {
   const p = new URLSearchParams();
   if (open) p.set("open_only", "true");
   if (days) p.set("days", days);
-  const [cases, unlicensed] = await Promise.all([
-    api(`api/cases?${p}`), api(`api/register/unlicensed-purchases?days=${days || 3660}`),
+  const auditParams = new URLSearchParams();
+  if (days) auditParams.set("days", days);
+  if ($("#audit-filter").value) auditParams.set("outcome", $("#audit-filter").value);
+  const [cases, unlicensed, audits] = await Promise.all([
+    api(`api/cases?${p}`), api(`api/register/unlicensed-purchases?days=${days || 3660}`), api(`api/cases/audits?${auditParams}`),
   ]);
+  $("#audit-table").replaceChildren(auditTable(audits, "No site audits in the period."));
   const statusKind = { OPEN: "bad", INVESTIGATING: "warn", ACTION_TAKEN: "warn", CLOSED: "ok" };
   $("#case-table").replaceChildren(table([
     { label: "Date", value: (r) => date(r.case_date) },
@@ -28,7 +69,7 @@ async function loadEnforcement() {
     { label: "Officer", value: (r) => r.officer },
     { label: "Follow-up", wrap: true, value: (r) => el("span", {}, badge(CASE_STATUS_LABEL[r.status], statusKind[r.status]),
       r.assigned_to ? ` ${r.assigned_to}` : "", r.review_note ? el("div", { class: "muted small" }, r.review_note) : null) },
-    { label: "", value: (r) => (isRegistry() ? el("button", { class: "link", onclick: () => reviewCase(r) }, "Update") : "") },
+    { label: "", value: (r) => (canReviewCases() ? el("button", { class: "link", onclick: () => reviewCase(r) }, "Update") : "") },
   ], cases, open ? "No open cases." : "No cases reported."));
 
   const REASON = { NO_NUMBER: "No licence number given", UNKNOWN_NUMBER: "Number not in the register",
@@ -54,4 +95,5 @@ function reviewCase(c) {
 }
 
 $("#case-filter").addEventListener("change", () => loadTab());
+$("#audit-filter").addEventListener("change", () => loadTab());
 tabLoaders.enforcement = loadEnforcement;

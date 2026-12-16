@@ -10,6 +10,9 @@ data class LicenceFacts(
     val status: String,
     val issuedOn: String?,
     val expiresOn: String?,
+    val licenceType: String? = null,
+    /** Empty = every regulated spice. */
+    val commodities: List<String> = emptyList(),
 )
 
 object LicenceCheck {

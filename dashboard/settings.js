@@ -76,5 +76,43 @@ function gradeRulesForm(c, rules) {
   });
 }
 
+// ------------------------------------------------------------------ licence types
+
+function loadLicenceTypeSettings() {
+  $("#licence-type-table").replaceChildren(table([
+    { label: "Code", value: (t) => el("code", {}, t.code) },
+    { label: "Name", wrap: true, value: (t) => el("span", {}, t.name, t.name_tpi ? el("div", { class: "muted small" }, t.name_tpi) : null) },
+    { label: "Allows", wrap: true, value: (t) => t.permits.map((a) => ACTIVITY_LABEL[a] || a).join(", ") },
+    { label: "Term", value: (t) => `${t.term_months} months` },
+    { label: "Fee", num: true, value: (t) => kina(t.fee_toea) },
+    { label: "Status", value: (t) => (t.active ? badge("Offered", "ok") : badge("Not offered", "warn")) },
+    { label: "", value: (t) => (isAdmin() ? el("button", { class: "link", onclick: () => licenceTypeForm(t) }, "Edit") : "") },
+  ], state.reference.licence_types || [], "No licence types configured."));
+}
+settingsLoaders.push(loadLicenceTypeSettings);
+
+function licenceTypeForm(t) {
+  openForm(t ? `Edit ${t.name}` : "Add a licence type", [
+    ...(t ? [] : [{ name: "code", label: "Code", required: true, hint: "Capital letters, e.g. WHOLESALER. Cannot be changed later." }]),
+    { name: "name", label: "Name", value: t && t.name, required: true },
+    { name: "name_tpi", label: "Name in Tok Pisin", value: t && t.name_tpi },
+    { name: "permits", label: "Allows the holder to", type: "checks", value: t ? t.permits : ["TRADE"], options: Object.entries(ACTIVITY_LABEL) },
+    { name: "term_months", label: "Term (months)", type: "number", value: t ? t.term_months : 12, required: true },
+    { name: "fee_kina", label: "Fee (kina)", type: "number", step: "0.01", value: t && t.fee_toea != null ? t.fee_toea / 100 : null },
+    { name: "active", label: "Offered", type: "select", value: String(t ? t.active : true), options: [["true", "Yes"], ["false", "No"]] },
+    { name: "sort_order", label: "Order in lists", type: "number", value: t ? t.sort_order : 100 },
+  ], async (v) => {
+    const code = t ? t.code : (v.code || "").toUpperCase();
+    const body = {
+      name: v.name, name_tpi: v.name_tpi || null, permits: v.permits, term_months: Number(v.term_months),
+      fee_toea: v.fee_kina == null || v.fee_kina === "" ? null : Math.round(Number(v.fee_kina) * 100),
+      active: v.active === "true", sort_order: Number(v.sort_order || 100),
+    };
+    await api(`api/reference/licence-types/${encodeURIComponent(code)}`, { method: "PUT", body: JSON.stringify(body) });
+    loadSettings();
+  });
+}
+
+$("#licence-type-add").addEventListener("click", () => licenceTypeForm(null));
 $("#commodity-add").addEventListener("click", () => commodityForm(null));
 tabLoaders.settings = loadSettings;

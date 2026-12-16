@@ -6,8 +6,10 @@ import pg.spiceboard.field.domain.CommodityCategory
 import pg.spiceboard.field.domain.CommoditySpec
 import pg.spiceboard.field.domain.GradeRule
 import pg.spiceboard.field.domain.GradingScheme
+import pg.spiceboard.field.domain.LicenceTypeSpec
 import pg.spiceboard.field.domain.QualityGrade
 import pg.spiceboard.field.domain.ReferenceData
+import pg.spiceboard.field.domain.TradeActivity
 
 /**
  * Parses the "reference" block of GET /api/v1/sync/pull. Lenient on purpose: an entry with an
@@ -22,7 +24,25 @@ object ReferenceJson {
     fun parse(json: JSONObject): ReferenceData = ReferenceData(
         commodities = json.optJSONArray("commodities").objects().mapNotNull(::commodity),
         gradeRules = json.optJSONArray("grade_rules").objects().mapNotNull(::gradeRule),
+        licenceTypes = json.optJSONArray("licence_types").objects().mapNotNull(::licenceType),
     )
+
+    internal fun JSONObject.strings(name: String): List<String> {
+        val a = optJSONArray(name) ?: return emptyList()
+        return (0 until a.length()).mapNotNull { a.optString(it).takeIf { s -> s.isNotEmpty() } }
+    }
+
+    private fun licenceType(o: JSONObject): LicenceTypeSpec? {
+        val code = o.str("code") ?: return null
+        return LicenceTypeSpec(
+            code = code,
+            permits = o.strings("permits").mapNotNull { p -> TradeActivity.entries.firstOrNull { it.name == p } }.toSet(),
+            termMonths = o.optInt("term_months", 12),
+            active = o.optBoolean("active", true),
+            name = o.str("name"),
+            nameTpi = o.str("name_tpi"),
+        )
+    }
 
     internal fun JSONArray?.objects(): List<JSONObject> =
         if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }

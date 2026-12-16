@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.combine
 import pg.spiceboard.field.data.db.AppDatabase
 import pg.spiceboard.field.data.repo.ReferenceRepository
 import pg.spiceboard.field.domain.SyncStatus
+import pg.spiceboard.field.data.model.ComplianceCase
 import pg.spiceboard.field.data.model.Farmer
 import pg.spiceboard.field.data.model.Harvest
 import pg.spiceboard.field.data.model.InspectionLot
@@ -15,6 +16,7 @@ import pg.spiceboard.field.data.model.Plot
 import pg.spiceboard.field.data.model.Purchase
 import pg.spiceboard.field.data.model.RecordMeta
 import pg.spiceboard.field.data.model.RegisterLicence
+import pg.spiceboard.field.data.model.SiteAudit
 import pg.spiceboard.field.data.model.User
 import pg.spiceboard.field.data.model.Visit
 
@@ -26,15 +28,17 @@ data class SyncBatch(
     val harvests: List<Harvest>,
     val purchases: List<Purchase>,
     val inspections: List<InspectionLot>,
+    val cases: List<ComplianceCase> = emptyList(),
+    val audits: List<SiteAudit> = emptyList(),
     /** Every officer on this phone (name and role only), so the dashboard can show who collected what. */
     val officers: List<User> = emptyList(),
 ) {
     val isEmpty: Boolean
         get() = farmers.isEmpty() && plots.isEmpty() && visits.isEmpty() &&
-            harvests.isEmpty() && purchases.isEmpty() && inspections.isEmpty()
+            harvests.isEmpty() && purchases.isEmpty() && inspections.isEmpty() && cases.isEmpty() && audits.isEmpty()
 }
 
-enum class RecordTable { FARMER, PLOT, VISIT, HARVEST, PURCHASE, INSPECTION }
+enum class RecordTable { FARMER, PLOT, VISIT, HARVEST, PURCHASE, INSPECTION, CASE, AUDIT }
 
 /** The server names exactly which (record, version) pairs it stored, or parked as a conflict. */
 data class AcceptedRecord(val table: RecordTable, val id: String, val version: Int)
@@ -118,6 +122,7 @@ class SyncRepository(
         listOf(
             db.farmerDao().pendingCount(), db.plotDao().pendingCount(), db.visitDao().pendingCount(),
             db.harvestDao().pendingCount(), db.purchaseDao().pendingCount(), db.inspectionDao().pendingCount(),
+            db.caseDao().pendingCount(), db.auditDao().pendingCount(),
         ),
     ) { counts -> counts.sum() }
 
@@ -126,6 +131,7 @@ class SyncRepository(
         listOf(
             db.farmerDao().conflictCount(), db.plotDao().conflictCount(), db.visitDao().conflictCount(),
             db.harvestDao().conflictCount(), db.purchaseDao().conflictCount(), db.inspectionDao().conflictCount(),
+            db.caseDao().conflictCount(), db.auditDao().conflictCount(),
         ),
     ) { counts -> counts.sum() }
 
@@ -217,6 +223,8 @@ class SyncRepository(
         harvests = db.harvestDao().pending(BATCH),
         purchases = db.purchaseDao().pending(BATCH),
         inspections = db.inspectionDao().pending(BATCH),
+        cases = db.caseDao().pending(BATCH),
+        audits = db.auditDao().pending(BATCH),
         officers = db.userDao().all(),
     )
 
@@ -230,6 +238,8 @@ class SyncRepository(
                 RecordTable.HARVEST -> db.harvestDao().markSynced(r.id, r.version, now)
                 RecordTable.PURCHASE -> db.purchaseDao().markSynced(r.id, r.version, now)
                 RecordTable.INSPECTION -> db.inspectionDao().markSynced(r.id, r.version, now)
+                RecordTable.CASE -> db.caseDao().markSynced(r.id, r.version, now)
+                RecordTable.AUDIT -> db.auditDao().markSynced(r.id, r.version, now)
             }
         }
         result.conflicts.forEach { r ->
@@ -240,6 +250,8 @@ class SyncRepository(
                 RecordTable.HARVEST -> db.harvestDao().markConflict(r.id, r.version)
                 RecordTable.PURCHASE -> db.purchaseDao().markConflict(r.id, r.version)
                 RecordTable.INSPECTION -> db.inspectionDao().markConflict(r.id, r.version)
+                RecordTable.CASE -> db.caseDao().markConflict(r.id, r.version)
+                RecordTable.AUDIT -> db.auditDao().markConflict(r.id, r.version)
             }
         }
     }

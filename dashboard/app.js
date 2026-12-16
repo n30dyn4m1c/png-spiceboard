@@ -21,11 +21,16 @@ const FORM_LABEL = { GREEN: "Green", CURED: "Cured", DRIED: "Dried", OTHER: "Oth
 const TABLE_LABEL = { farmers: "Farmer", plots: "Plot", visits: "Visit", harvests: "Harvest", purchases: "Purchase", inspection_lots: "Inspection" };
 const PNG_TZ = "Pacific/Port_Moresby";
 
-const state = { me: null, features: {}, reference: { commodities: [], grade_rules: [] }, map: null, mapLayer: null, mapControl: null, mapLoaded: false, tab: "overview" };
-const ROLE_LABEL = { ADMIN: "Admin", REGISTRY: "Register staff", VIEWER: "Viewer (read only)", EXPORTER: "Exporter" };
+const state = { me: null, features: {}, reference: { commodities: [], grade_rules: [], licence_types: [] }, map: null, mapLayer: null, mapControl: null, mapLoaded: false, tab: "overview" };
+const ROLE_LABEL = {
+  ADMIN: "Admin", REGISTRY: "Register staff", INSPECTOR: "Spice Inspector", VIEWER: "Viewer (read only)",
+  EXPORTER: "Exporter", OPERATOR: "Buyer / processor",
+};
+const BUSINESS_ROLES = ["EXPORTER", "OPERATOR"];
 const CASE_TYPE_LABEL = {
   UNLICENSED_TRADING: "Unlicensed trading", EXPIRED_LICENCE: "Expired licence", TAMPERED_PRODUCT: "Tampered product",
-  IMMATURE_HARVEST: "Immature harvest", BORDER_TRADE: "Border trade", UNDERPAYMENT: "Underpayment", OTHER: "Other",
+  IMMATURE_HARVEST: "Immature harvest", BORDER_TRADE: "Border trade", UNDERPAYMENT: "Underpayment",
+  AUDIT_NON_COMPLIANCE: "Failed site audit", UNPAID_LEVY: "Levy not paid", OTHER: "Other",
 };
 const CASE_STATUS_LABEL = { OPEN: "Open", INVESTIGATING: "Investigating", ACTION_TAKEN: "Action taken", CLOSED: "Closed" };
 
@@ -161,7 +166,7 @@ function selectTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
   document.querySelectorAll(".tab").forEach((s) => { s.hidden = s.id !== `tab-${name}`; });
   // The period/province/crop filters only apply to the field-data tabs.
-  $(".filters").hidden = isExporter() || ["register", "returns", "phones", "staff"].includes(name);
+  $(".filters").hidden = isBusiness() || ["register", "returns", "phones", "staff"].includes(name);
   loadTab();
 }
 
@@ -483,7 +488,10 @@ function popupFor(p) {
 
 const isAdmin = () => state.me && state.me.role === "ADMIN";
 const isRegistry = () => state.me && (state.me.role === "ADMIN" || state.me.role === "REGISTRY");
-const isExporter = () => state.me && state.me.role === "EXPORTER";
+/* Spice Inspectors also follow up compliance cases (server: auth.can_review_cases). */
+const canReviewCases = () => isRegistry() || (state.me && state.me.role === "INSPECTOR");
+/* An exporter, buyer or processor login: sees its own business only. */
+const isBusiness = () => state.me && BUSINESS_ROLES.includes(state.me.role);
 const areaText = (a) => (a.district ? `${a.province} / ${a.district}` : a.province);
 
 async function loadPhones() {
@@ -563,7 +571,7 @@ $("#code-form").addEventListener("submit", async (e) => {
 // ------------------------------------------------------------------ staff
 
 async function loadStaff() {
-  const [staff, exporters] = await Promise.all([api("api/admin/staff"), api("api/register/businesses?kind=EXPORTER")]);
+  const [staff, businesses] = await Promise.all([api("api/admin/staff"), api("api/register/businesses")]);
   $("#staff-table").replaceChildren(table([
     { label: "Name", value: (r) => r.display_name }, { label: "Email", value: (r) => r.email },
     { label: "Role", value: (r) => ROLE_LABEL[r.role] || r.role }, { label: "Business", value: (r) => r.business_name || "–" },
@@ -573,12 +581,12 @@ async function loadStaff() {
       r.id !== state.me.id ? el("button", { class: "danger", onclick: () => deactivate(r) }, "Deactivate") : null) : "") },
   ], staff));
   $("#staff-business").replaceChildren(
-    el("option", { value: "" }, exporters.length ? "Choose the exporter" : "Register the exporter first"),
-    ...exporters.map((b) => el("option", { value: b.id }, b.name)));
+    el("option", { value: "" }, businesses.length ? "Choose the business" : "Register the business first"),
+    ...businesses.map((b) => el("option", { value: b.id }, b.name)));
 }
 
 $("#staff-form").elements.role.addEventListener("change", (e) => {
-  $("#staff-business-label").hidden = e.target.value !== "EXPORTER";
+  $("#staff-business-label").hidden = !BUSINESS_ROLES.includes(e.target.value);
 });
 
 async function setPassword(user) {
@@ -599,7 +607,7 @@ async function deactivate(user) {
 $("#staff-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target));
-  if (f.role !== "EXPORTER") delete f.business_id;
+  if (!BUSINESS_ROLES.includes(f.role)) delete f.business_id;
   try {
     await api("api/admin/staff", { method: "POST", body: JSON.stringify(f) });
     $("#staff-msg").textContent = `Added ${f.email}. Give them the temporary password in person.`;
@@ -640,9 +648,9 @@ async function start() {
   state.features = await api("api/auth/features");
   await loadReference();
   document.querySelectorAll("[data-levy]").forEach((n) => { n.hidden = !state.features.levy_enabled; });
-  // An exporter's login sees its own export returns and nothing else.
-  document.querySelectorAll(".tabs button").forEach((b) => { b.hidden = isExporter() ? b.dataset.tab !== "returns" : b.hasAttribute("data-admin") && !isAdmin(); });
-  if (isExporter()) { selectTab("returns"); return; }
+  // A business login (exporter, buyer, processor) sees its own export returns and nothing else.
+  document.querySelectorAll(".tabs button").forEach((b) => { b.hidden = isBusiness() ? b.dataset.tab !== "returns" : b.hasAttribute("data-admin") && !isAdmin(); });
+  if (isBusiness()) { selectTab("returns"); return; }
   const f = await api("api/dashboard/filters");
   const fill = (sel, values, labels, keepFirst) => {
     const s = $(sel);

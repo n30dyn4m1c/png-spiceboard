@@ -25,8 +25,8 @@ async function loadReturns() {
   if (!month.value) month.value = previousMonth();
   $("#return-detail").hidden = true;
   $("#returns-list-card").hidden = false;
-  $("#ret-new").hidden = !(isExporter() || isRegistry());
-  if (isExporter()) return loadExporterReturns();
+  $("#ret-new").hidden = !(isBusiness() || isRegistry());
+  if (isBusiness()) return loadExporterReturns();
   return loadBoardReturns();
 }
 
@@ -75,7 +75,7 @@ async function loadBoardReturns() {
 
 $("#ret-month").addEventListener("change", () => loadTab());
 $("#ret-new").addEventListener("click", async () => {
-  if (isExporter()) return startReturn(null);
+  if (isBusiness()) return startReturn(null);
   const exporters = await api("api/register/businesses?kind=EXPORTER");
   openForm("Enter a paper return", [
     { name: "business_id", label: "Exporter", type: "select", required: true,
@@ -159,7 +159,7 @@ async function openReturn(id) {
   const facts = el("div", { class: "facts" },
     fact("Due", date(r.due_on)), fact("Declared", `${num(rec.declared_kg, 1)} kg`),
     fact("Lots named weigh", `${num(rec.inspected_kg_of_named_lots, 1)} kg`),
-    isExporter() ? null : fact("Officers logged purchases under its licences", `${num(rec.purchases_recorded_kg, 1)} kg`),
+    isBusiness() ? null : fact("Officers logged purchases under its licences", `${num(rec.purchases_recorded_kg, 1)} kg`),
     fact("Export licence", rec.export_licence_no || "none on record"),
     r.submitted_at ? fact("Submitted", dateTime(r.submitted_at)) : null);
   const levy = r.levy ? el("div", { class: "facts" }, fact("Levy due", kina(r.levy.amount_toea)),
@@ -167,7 +167,7 @@ async function openReturn(id) {
   const checks = el("div", {}, el("h3", {}, "Checks against field records"),
     rec.checks.length
       ? el("ul", { class: "checks" }, rec.checks.map((c) => el("li", {}, c.line ? `Shipment ${c.line}: ` : "", c.message,
-        CHECK_HELP[c.code] && isExporter() ? el("span", { class: "muted" }, ` ${CHECK_HELP[c.code]}`) : null)))
+        CHECK_HELP[c.code] && isBusiness() ? el("span", { class: "muted" }, ` ${CHECK_HELP[c.code]}`) : null)))
       : el("ul", { class: "checks" }, el("li", { class: "ok" }, r.nil_return ? "Nil return." : "No problems found.")));
 
   // Shipments
