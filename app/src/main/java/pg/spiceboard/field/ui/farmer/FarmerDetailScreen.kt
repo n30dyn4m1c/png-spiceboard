@@ -44,6 +44,8 @@ import pg.spiceboard.field.domain.ExtensionTopic
 import pg.spiceboard.field.ui.Routes
 import pg.spiceboard.field.ui.appViewModel
 import pg.spiceboard.field.ui.components.BigButton
+import pg.spiceboard.field.ui.finance.BountyCard
+import pg.spiceboard.field.ui.rememberReference
 import pg.spiceboard.field.ui.components.PhotoThumbnail
 import pg.spiceboard.field.ui.components.SectionTitle
 import pg.spiceboard.field.ui.components.SpiceTopBar
@@ -117,6 +119,8 @@ fun FarmerDetailScreen(onBack: () -> Unit, navigate: (String) -> Unit, farmerId:
                 ActionButton(R.string.home_purchase, Modifier.weight(1f)) { navigate(Routes.purchaseForm(farmerId)) }
                 ActionButton(R.string.home_inspection, Modifier.weight(1f)) { navigate(Routes.inspectionForm(farmerId)) }
             }
+
+            BountyCard(plots.map { it.commodity }, rememberReference())
 
             SectionTitle(stringResource(R.string.plots_title, plots.size))
             if (plots.isEmpty()) Text(stringResource(R.string.plots_none), style = MaterialTheme.typography.bodyMedium)

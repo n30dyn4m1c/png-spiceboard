@@ -28,6 +28,31 @@ Each item is backed by code or docs in this repo; the source is given.
 14. **Plain SQL migrations**, applied in name order, tracked in `schema_migrations`.
 15. **App suggests a vanilla grade, inspector decides**; a differing grade needs a note.
 
+## Statutory alignment (Spice Industry Act 1989, as amended)
+16. **Board rules are data, not code.** Commodities, grade limits, licence types, levy rates and
+    stabilization price bands are tables edited on the dashboard (migrations 003 to 005). Phones
+    receive them as one etag'd `reference` block in every pull and fall back to built-in defaults.
+    The phone keeps the `Commodity` enum for its 12 codes; a code the phone does not know is read
+    as OTHER.
+17. **The same rule on both sides.** Licence permission (`licensing.permission` /
+    `TradePermission`), generic grading, levy and bounty (`levy.py` / `LevyCalculator`,
+    `BountyEligibility`) are written twice with matching tests. The server's answer is the one
+    that counts; the phone's is for working offline.
+18. **Room migrations as raw SQL replayed in a JVM test.** `MigrationSql` keeps each step;
+    `MigrationSqlTest` builds every exported schema in SQLite (sqlite-jdbc, test only), replays
+    the steps with data in every table, and compares the result with the next schema. No
+    instrumented test or emulator is needed.
+19. **Ring-fenced fund as a ledger.** A balance is the sum of that spice's own `fund_transactions`.
+    Payments lock the account row and check its balance; no shared pool exists to draw from.
+    A second finance officer approves each bounty.
+20. **Clearance status is worked out each time it is read, never stored.** Every read rechecks the
+    licence, assessment and payments, so a licence suspended after the application blocks the
+    shipment at once. An unpaid stabilization levy is shown as a prohibited export (Customs Act 1951).
+21. **No payment processing or Customs integration.** Finance records receipts; Customs gets a
+    read-only login that can only call the verify endpoint.
+22. **Levy switched on by data.** The `LEVY_ENABLED` environment variable was replaced: the levy
+    appears once the Board enters a rate (the old default, hidden, is kept on a fresh install).
+
 ## Corrected from the earlier draft
-- "Levy behind a flag, off": not in the merged code. Phase 3 work in open PR #4 puts the levy
-  behind a flag, off by default, because the Spice Industry Act is not yet amended (see `STATUS.md`).
+- "Levy behind a flag, off": PR #4 put the levy behind `LEVY_ENABLED`. The statutory alignment
+  work replaced the flag with Board-entered rates (decision 22).

@@ -21,7 +21,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import admin, auth, cases, dashboard_api, licensing, photos, reference, register, returns
+from . import admin, auth, cases, clearances, dashboard_api, finance, licensing, photos, reference, register, returns
 from .auth import Conn, Device
 from .config import Settings, load_settings
 from .db import make_pool, migrate
@@ -119,6 +119,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(cases.router)
     app.include_router(reference.router)
     app.include_router(licensing.router)
+    app.include_router(finance.router)
+    app.include_router(clearances.router)
 
     if settings.dashboard_dir and settings.dashboard_dir.is_dir():
         app.mount("/", StaticFiles(directory=settings.dashboard_dir, html=True), name="dashboard")

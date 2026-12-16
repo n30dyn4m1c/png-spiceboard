@@ -59,4 +59,24 @@ class ReferenceJsonTest {
         assertEquals(24, t.termMonths)
         assertEquals(TradePermission.DEFAULT_TYPES, ReferenceJson.parse("{}").effectiveLicenceTypes)
     }
+
+    @Test fun parsesLevyRatesAndPriceBands() {
+        val ref = ReferenceJson.parse(
+            """{"levy_rates": [
+                 {"id": "x", "kind": "EXPORT", "commodity": "VANILLA", "grade": null, "basis": "PER_KG", "rate": 1500.0,
+                  "effective_from": "2026-01-01", "effective_to": null},
+                 {"kind": "ROYALTY", "commodity": "VANILLA", "basis": "PER_KG", "rate": 1, "effective_from": "2026-01-01"}
+               ],
+               "price_bands": [
+                 {"commodity": "VANILLA", "active": true, "levy_trigger_toea_per_kg": 3000, "bounty_floor_toea_per_kg": 1500,
+                  "bounty_share_pct": 50.0, "bounty_cap_toea_per_kg": null, "period": "2026-10", "price_toea_per_kg": 1000}
+               ]}""",
+        )
+        assertEquals(1, ref.levyRates.size)
+        assertEquals(java.time.LocalDate.of(2026, 1, 1), ref.levyRates[0].effectiveFrom)
+        assertNull(ref.levyRates[0].grade)
+        assertEquals(1000L, ref.priceBand(Commodity.VANILLA)!!.priceToea)
+        assertNull(ref.priceBand(Commodity.VANILLA)!!.bountyCapToea)
+        assertEquals(250L, ref.bounty(Commodity.VANILLA).rateToeaPerKg)
+    }
 }

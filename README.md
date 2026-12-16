@@ -1,4 +1,4 @@
-# Spice Board Field (Phases 1 and 2)
+# Spice Board Field
 
 Offline-first Android app for PNG Spice Industry Board extension officers and quality
 inspectors in East and West Sepik. Phase 1 covers the core field work for the vanilla pilot:
@@ -8,6 +8,21 @@ inspectors in East and West Sepik. Phase 1 covers the core field work for the va
 3. **Harvest** records
 4. **Buyer purchases** with farm-gate price per kg
 5. **Vanilla quality inspections** (A–D or reject, with a QR-ready lot code)
+
+The statutory work (Spice Industry Act 1989, as amended) adds:
+
+6. **Commodities**: the Board can configure all 11 commodity categories, each with generic grade
+   limits.
+7. **Licence check**: officers can check the licence register offline before a trade. The app
+   warns when a purchase names a buyer without an active licence for that activity and spice.
+8. **Spice Inspector site audits**: one for each stage (production/drying, handling/grading,
+   packing, storage, transport). A non-compliant audit opens a compliance case. Officers can also
+   file incident reports.
+9. **Export levy estimate** on a quality check, and a **grower bounty** card on the farmer page.
+   Both use the Board's rates and price bands.
+
+Collecting the levy, the Stabilization Fund and export clearance run on the server and the
+dashboard (see `ARCHITECTURE.md`).
 
 Everything is stored in an encrypted database on the phone and works with no signal for days.
 **Phase 2** adds the central server in [`backend/`](backend/README.md): a sync API on
@@ -19,8 +34,8 @@ security.
 > **Build status.** The code was written in an environment that could not reach Google's Maven
 > repository or the Android SDK, so the first real compile happens in GitHub Actions
 > (`.github/workflows/android.yml`: unit tests + debug APK, uploaded as a build artifact).
-> Checked before pushing: the 30 domain unit tests pass, every Kotlin file parses, all 37 Room SQL
-> queries run against the entity schema in SQLite, and all 233 string keys exist in both languages.
+> GitHub Actions remains the reference build. A later session with a local Android SDK ran
+> `testDebugUnitTest` and `assembleDebug` (see `STATUS.md` for the latest counts).
 
 ---
 
@@ -94,11 +109,14 @@ Every table carries the same audit and sync columns (`RecordMeta`, embedded):
 | **Visit** (`visits`) | farm visit or group training, date, farmer/plot (optional for training), topic codes, advice, pests seen, attendees (total/female), photos, GPS |
 | **Harvest** (`harvests`) | farmer, plot, date, commodity, green/cured, kg |
 | **Purchase** (`purchases`) | seller type (farmer/group/other), farmer link + seller name, buyer + licence no., date, commodity, form, grade, kg, **price/kg and total in toea**, place, GPS, receipt photo |
+| **ComplianceCase** (`compliance_cases`) | case type, business/licence no., commodity, place, description, photos, GPS; status reviewed on the dashboard |
+| **SiteAudit** (`site_audits`) | business, licence no., stage, commodity, checklist answers, findings, outcome (compliant / minor / non-compliant), linked case, photos, GPS |
+| **RegisterLicence**, **ReferenceRow** | read-only copies pulled from the server: licence register, commodities, grade limits, licence types, levy rates, price bands |
 | **InspectionLot** (`inspection_lots`) | **lot code** (unique, QR-ready, e.g. `VAN-261206-7F3A2C`), farmer/seller, date, commodity, form, weight, bean length, colour, moisture %, splits %, mould, **suggested grade**, **final grade**, photos, GPS |
 
 Notes:
-* **Commodity** is an enum on every product record (vanilla is the default), so other spices
-  need no schema change.
+* **Commodity** is a text code on every product record (vanilla is the default). The Board
+  configures the list on the server, and the phone pulls it.
 * **Money is stored in toea** (`Long`) to avoid rounding drift.
 * **No SQL foreign keys**, only indexes. Synced records can arrive in any order.
 * **Topic codes are stored as text**, so codes the server adds later will not crash older app versions.
@@ -114,6 +132,8 @@ answers with the `(table, id, version)` triples it **accepted** and those it par
 **conflicts**. A row is marked `SYNCED` or `CONFLICT` **only if its version is unchanged**, so an
 edit made during an upload is never lost; editing a `CONFLICT` row makes it `PENDING` again with a
 higher version. `SyncWorker` runs every 6 h when there is a connection, and from "Upload now".
+After the push, `GET /api/v1/sync/pull` downloads farmers and plots for the phone's areas, the
+licence register and the reference snapshot (`ReferenceJson` parses it leniently).
 Server-side rules: [backend/README.md](backend/README.md#3-sync-rules).
 
 **Connecting a phone:** menu, **Server connection**, server address plus a one-time code from the
@@ -178,7 +198,17 @@ added from the ⋮ menu on the home screen. Tap **Tok Pisin / English** in the t
   from the last purchase. Enter kg and price per kg, and the total shows live. Optional receipt photo.
 * **Quality check:** a lot code appears at once, so it can be written on the bag. Enter length, moisture,
   colour, splits and mould. The app suggests a grade; the inspector picks the final grade. If it differs
-  from the suggestion, a note is required.
+  from the suggestion, a note is required. When the Board has set levy rates, an **export levy
+  estimate** card shows the levy for this lot's spice, grade and weight. The figure is only a guide.
+  The server assesses the real levy at export clearance.
+* **Licence check:** Home → *Check a licence* → search the register by name or licence number. The
+  app shows which activities (trade, process, export) each licence allows today for each spice.
+* **Site audit:** Home → *Site audit* → pick the business and stage. Answer that stage's
+  checklist, and the app suggests an outcome. Findings are required unless every answer passes.
+  A non-compliant result opens a compliance case in the same save.
+* **Incident report:** Home → *Report a problem* → case type, business, description and photos.
+* **Grower bounty:** the farmer page shows whether a bounty applies for the farmer's spices at the
+  latest price. Finance assesses and pays bounties on the dashboard.
 
 ## 6. Validation (summary)
 
@@ -192,16 +222,16 @@ plot area 0.001–200 ha, birth year 1920 to (this year − 15), PNG phone forma
 
 | Item | Where it plugs in |
 |---|---|
-| Photo upload, pulling records down to phones | Sync API and conflicts are done (Phase 2). Next: a photo upload queue and a pull endpoint |
+| Photo upload from the phone | The server's chunked upload (`/api/v1/photos`) is ready. Next: an upload queue on the phone |
 | QR code image and label printing | `lotCode` is already unique and short. Add ZXing to render it, and a Bluetooth printer later |
 | Reports beyond the dashboard | `backend/app/dashboard_api.py`; the dashboard is in `dashboard/` |
-| Licensing, levy, export returns | New tables and modules on the same `RecordMeta` pattern |
 | Offline map tiles and map-based plot editing | Plot boundary is already stored as corner points |
 | Editing and deleting visits, purchases and inspections | Farmers are editable now. The others are create-only; `RecordStamper.touch` and soft delete are ready |
 | Supervisor PIN reset, deactivating officers, roles limiting screens | `User.role` and `User.active` exist |
 | Orphan photo clean-up | Photos removed from an unsaved form stay on disk until a clean-up job is added |
 | Authoritative LLG and ward lists | `Places.kt`; LLG and village are free text with suggestions for now |
-| Instrumented UI tests and Room migration tests | `app/schemas` will hold exported schemas after the first build |
+| Instrumented UI tests | The Room migration steps are replayed in `MigrationSqlTest` (JVM) |
+| Payment processing, Customs integration | Finance records receipts by hand, and Customs uses a read-only login |
 
 ## 8. Assumptions (simplifications for Phase 1)
 
@@ -216,6 +246,8 @@ plot area 0.001–200 ha, birth year 1920 to (this year − 15), PNG phone forma
 7. Inspections are not linked to a purchase yet (`purchase_id` is reserved).
 8. Session length is 12 h, and the PIN is not asked again within that time.
 9. Photos: up to 4 per visit or inspection, 1 per farmer and 1 receipt per purchase.
+10. Levy and bounty figures on the phone are only estimates. The server decides.
+    `STATUS.md` lists the assumptions added with the statutory work.
 
 ## 9. Open questions for the Board
 
@@ -228,7 +260,8 @@ plot area 0.001–200 ha, birth year 1920 to (this year − 15), PNG phone forma
    hosting-neutral (Docker Compose), but the Board must decide where it runs, who may see farmer
    data, and the backup policy.
 5. Will officers have their own phones, or share them? This changes the login and session design.
-6. Should buyers' licence numbers be validated against a licence list on the phone?
+6. What are the levy rates, price bands and licence fees? Until the Board sets them, the levy
+   tables stay empty and no levy is charged.
 7. Which phone models will the pilot use? Test on those before training.
 8. Is a Bluetooth label printer for lot codes planned?
 
@@ -240,6 +273,8 @@ plot area 0.001–200 ha, birth year 1920 to (this year − 15), PNG phone forma
 4. Stand up the Phase 2 server on a test machine, connect one phone, and check a week of real
    uploads in the dashboard. Then add photo upload and instrumented tests for the main flows.
 5. Add QR rendering and edit/delete for remaining record types.
+6. Have the Board enter its real levy rates, price bands and licence types (Settings and
+   *Levy & fund*), then run the manual checklist in `STATUS.md`.
 
 ## License
 

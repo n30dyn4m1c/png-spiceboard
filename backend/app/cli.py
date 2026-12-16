@@ -34,7 +34,8 @@ def main(argv: list[str] | None = None) -> None:
     c = sub.add_parser("create-staff")
     c.add_argument("--email", required=True)
     c.add_argument("--name", required=True)
-    c.add_argument("--role", choices=["ADMIN", "VIEWER"], default="VIEWER")
+    # Business logins (EXPORTER, OPERATOR) need a business: add them on the dashboard Staff tab.
+    c.add_argument("--role", choices=["ADMIN", "REGISTRY", "INSPECTOR", "FINANCE", "VIEWER", "CUSTOMS"], default="VIEWER")
     r = sub.add_parser("reset-password")
     r.add_argument("--email", required=True)
     args = parser.parse_args(argv)

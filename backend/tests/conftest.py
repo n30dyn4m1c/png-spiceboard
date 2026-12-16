@@ -25,7 +25,8 @@ ADMIN_PASSWORD = "correct horse battery"
 TABLES = [
     "sync_conflicts", "enrollment_codes", "staff_sessions", "devices", "officers", "farmers", "plots",
     "visits", "harvests", "purchases", "inspection_lots", "photos", "compliance_cases", "case_reviews",
-    "audit_log", "site_audits",
+    "audit_log", "site_audits", "levy_payments", "export_clearance_lines", "export_clearances", "fund_transactions",
+    "grower_bounties", "market_prices", "levy_rates",
 ]
 # Deleted rather than truncated: TRUNCATE ... CASCADE on businesses would also empty staff_users.
 REGISTER_TABLES = ["return_documents", "export_consignments", "export_returns", "licences", "businesses"]
@@ -54,6 +55,8 @@ def client(app):
     with TestClient(app) as c:
         with psycopg.connect(DB_URL, autocommit=True) as conn:
             conn.execute(f"TRUNCATE {', '.join(TABLES)} RESTART IDENTITY CASCADE")
+            conn.execute("UPDATE stabilization_accounts SET active = true, levy_trigger_toea_per_kg = NULL,"
+                         " bounty_floor_toea_per_kg = NULL, bounty_share_pct = 50, bounty_cap_toea_per_kg = NULL")
             for t in REGISTER_TABLES[:-1]:
                 conn.execute(f"DELETE FROM {t}")
             conn.execute("UPDATE businesses SET created_by = NULL, updated_by = NULL")

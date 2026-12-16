@@ -23,8 +23,8 @@ const PNG_TZ = "Pacific/Port_Moresby";
 
 const state = { me: null, features: {}, reference: { commodities: [], grade_rules: [], licence_types: [] }, map: null, mapLayer: null, mapControl: null, mapLoaded: false, tab: "overview" };
 const ROLE_LABEL = {
-  ADMIN: "Admin", REGISTRY: "Register staff", INSPECTOR: "Spice Inspector", VIEWER: "Viewer (read only)",
-  EXPORTER: "Exporter", OPERATOR: "Buyer / processor",
+  ADMIN: "Admin", REGISTRY: "Register staff", INSPECTOR: "Spice Inspector", FINANCE: "Finance", VIEWER: "Viewer (read only)",
+  EXPORTER: "Exporter", OPERATOR: "Buyer / processor", CUSTOMS: "PNG Customs",
 };
 const BUSINESS_ROLES = ["EXPORTER", "OPERATOR"];
 const CASE_TYPE_LABEL = {
@@ -166,7 +166,7 @@ function selectTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
   document.querySelectorAll(".tab").forEach((s) => { s.hidden = s.id !== `tab-${name}`; });
   // The period/province/crop filters only apply to the field-data tabs.
-  $(".filters").hidden = isBusiness() || ["register", "returns", "phones", "staff"].includes(name);
+  $(".filters").hidden = isBusiness() || isCustoms() || ["register", "returns", "phones", "staff", "settings", "finance", "clearances"].includes(name);
   loadTab();
 }
 
@@ -645,11 +645,20 @@ async function start() {
   $("#user-name").textContent = state.me.display_name + (state.me.business_name ? ` (${state.me.business_name})` : "");
   document.querySelectorAll("[data-admin]").forEach((n) => { n.hidden = !isAdmin(); });
   document.querySelectorAll("[data-registry]").forEach((n) => { n.hidden = !isRegistry(); });
+  document.querySelectorAll("[data-finance]").forEach((n) => { n.hidden = !isFinance(); });
+  // A Customs login checks clearances and sees nothing else.
+  if (isCustoms()) {
+    document.querySelectorAll(".tabs button").forEach((b) => { b.hidden = b.dataset.tab !== "clearances"; });
+    selectTab("clearances");
+    return;
+  }
   state.features = await api("api/auth/features");
   await loadReference();
   document.querySelectorAll("[data-levy]").forEach((n) => { n.hidden = !state.features.levy_enabled; });
-  // A business login (exporter, buyer, processor) sees its own export returns and nothing else.
-  document.querySelectorAll(".tabs button").forEach((b) => { b.hidden = isBusiness() ? b.dataset.tab !== "returns" : b.hasAttribute("data-admin") && !isAdmin(); });
+  // A business login (exporter, buyer, processor) sees its own export returns and clearances only.
+  document.querySelectorAll(".tabs button").forEach((b) => {
+    b.hidden = isBusiness() ? !["returns", "clearances"].includes(b.dataset.tab) : b.hasAttribute("data-admin") && !isAdmin();
+  });
   if (isBusiness()) { selectTab("returns"); return; }
   const f = await api("api/dashboard/filters");
   const fill = (sel, values, labels, keepFirst) => {

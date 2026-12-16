@@ -1,12 +1,30 @@
-# Spice Board server (Phase 2)
+# Spice Board server
 
 One small service that does two jobs:
 
-1. **Sync API** for the field app: phones upload farmers, plots, visits, harvests, purchases and
-   inspections into a central **PostgreSQL + PostGIS** database.
-2. **Management dashboard** for Board staff (`/dashboard` folder, served by the same container):
-   farmer and plot counts, farm-gate prices by grade, inspection grades, a district table, a map,
-   CSV downloads, phone enrolment and conflict review.
+1. **Sync API** for the field app. Phones upload farmers, plots, visits, harvests, purchases,
+   inspections, compliance cases and site audits into a central **PostgreSQL + PostGIS**
+   database. They download farmers for their areas, the licence register and the Board's
+   reference data.
+2. **Management dashboard** for Board staff (`/dashboard` folder, served by the same container).
+   It also serves the logins of licensed businesses and PNG Customs. It covers:
+   - Field figures and the map.
+   - The licence register.
+   - Export returns.
+   - Enforcement (cases and site audits).
+   - Levy rates and the Spice Stabilization Fund.
+   - Export clearance.
+   - Settings (commodities, grade limits, licence types).
+   - Phones and staff.
+
+These carry out the Board's functions under the Spice Industry Act 1989 (as amended):
+- licensing
+- inspection and quality
+- the export levy
+- the Stabilization Fund
+- export clearance
+
+See `ARCHITECTURE.md` for how each function maps to the code.
 
 Stack: Python 3.12, FastAPI, psycopg 3, plain SQL migrations, PostGIS 3.4 on Postgres 16. The
 dashboard is plain HTML, CSS and JavaScript with Leaflet bundled in `dashboard/vendor`, so there is
@@ -101,7 +119,14 @@ Deletes are soft (`deleted = true`) and travel as a new version. Dashboard figur
 * Staff passwords: scrypt (standard library), at least 10 characters. Sessions: random token in an
   HttpOnly, SameSite=Strict, Secure cookie, 12 hours. Login and enrolment are rate-limited per IP.
 * Device tokens and enrolment codes are stored as SHA-256 hashes.
-* Two roles: **Admin** (phones, conflicts, staff) and **Viewer** (read-only figures and CSV).
+* Roles (see `ARCHITECTURE.md`):
+  * Board staff: **Admin**, **Registry**, **Inspector**, **Finance** and **Viewer**.
+  * Licensed business logins: **Exporter** and **Operator**. These see only their own returns
+    and clearances.
+  * **Customs**: can only verify export clearances.
+* Money moves only through recorded receipts; nothing here takes payments. Each spice's
+  Stabilization Fund account can only pay out of its own balance. Bounties need a second finance
+  officer to approve them.
 * CSV downloads neutralise cells starting with `=`, `+`, `-` or `@` so text typed in the field
   cannot run as a spreadsheet formula.
 * The database has no published port; only the API container reaches it.
@@ -120,6 +145,13 @@ Interactive docs at `/api/docs` on a running server.
 | `GET /api/dashboard/{summary,prices,grades,districts,map,recent-purchases,filters}` | staff | figures; filters `province`, `commodity`, `days` |
 | `GET /api/export/{farmers,plots,visits,harvests,purchases,inspections}.csv` | staff | downloads |
 | `/api/admin/{enrollment-codes,devices,conflicts,staff}` | admin (lists: staff) | phones, conflicts, accounts |
+| `GET /api/v1/sync/pull` | phone token | farmers/plots for the phone's areas, licence register, reference data |
+| `/api/reference/*`, `/api/register/*`, `/api/register/check` | logins | commodities, grade limits, licence types; register; activity check |
+| `/api/returns/*`, `/api/cases/*` (incl. `/api/cases/audits`) | Board or own business | export returns, compliance cases, site audits |
+| `/api/finance/*` | Board; writes Finance | levy rates, fund accounts, prices, ledger, bounties |
+| `/api/clearances/*`, `GET /api/clearances/verify` | Board, own business; verify: Customs | export clearance |
+
+The full table is in `REFERENCE.md`.
 
 ## 6. Develop and test
 
@@ -137,10 +169,10 @@ DATABASE_URL=postgresql://... ADMIN_EMAIL=a@b.c ADMIN_PASSWORD=long-password COO
 Migrations are plain SQL files in `app/migrations`, applied in name order and recorded in
 `schema_migrations`. Never edit one that has run on a real server; add the next number instead.
 
-## 7. Not in this phase
+## 7. Not built yet
 
-* **Photos** are not uploaded yet: records carry the photo file names, the files stay on the phone.
-  Next step: a photo upload queue on the phone and object storage (or a disk volume) on the server.
-* **Pull to phone**: phones only upload. An officer sees the records made on their own phone.
-  Sharing farmers between phones (e.g. a new officer taking over a district) needs a pull endpoint.
-* **Licensing, levy and export returns** modules, and reports beyond the dashboard.
+* **Photo upload from the phone.** The server's chunked upload (`/api/v1/photos`) is ready. The
+  phone still needs an upload queue.
+* **Payment processing and Customs system integration.** Finance records receipts by hand, and
+  Customs uses a read-only login.
+* **Reports beyond the dashboard.**

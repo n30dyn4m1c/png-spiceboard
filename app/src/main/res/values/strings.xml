@@ -342,4 +342,18 @@
     <string name="case_description">What you saw</string>
     <string name="case_action_taken">Action taken</string>
     <string name="case_location_name">Place name</string>
+
+    <!-- Levy estimate and Stabilization Fund bounty (slice 3) -->
+    <string name="levy_estimate_title">Estimated levies on this lot</string>
+    <string name="levy_export_value">Export levy: %1$s</string>
+    <string name="levy_depends_on_fob">depends on the export (FOB) value</string>
+    <string name="levy_no_rate">no rate set by the Board</string>
+    <string name="levy_stabilization_value">Stabilization levy: %1$s</string>
+    <string name="levy_stabilization_not_collected">Stabilization levy: not collected at today\'s prices</string>
+    <string name="levy_estimate_hint">A guide only. The exporter pays the levies at export clearance.</string>
+    <string name="bounty_title">Spice Stabilization Fund</string>
+    <string name="bounty_eligible">%1$s: price is low. Growers may claim a bounty of %2$s per kg.</string>
+    <string name="bounty_not_needed">%1$s: price %2$s per kg, no bounty now.</string>
+    <string name="bounty_none">%1$s: no bounty set by the Board.</string>
+    <string name="bounty_hint">Claims go to the Board office. Prices from the last sync.</string>
 </resources>

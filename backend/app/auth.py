@@ -41,7 +41,10 @@ Conn = Annotated[object, Depends(get_conn)]
 
 
 # Board staff. INSPECTOR: chief Spice Inspector (reads everything, reviews audits and cases).
-BOARD_ROLES = ("ADMIN", "REGISTRY", "INSPECTOR", "VIEWER")
+# FINANCE: levy rates, levy payments, the Spice Stabilization Fund and export clearances.
+BOARD_ROLES = ("ADMIN", "REGISTRY", "INSPECTOR", "FINANCE", "VIEWER")
+# PNG Customs officers: may only verify export clearances (no field data, no register).
+CUSTOMS_ROLE = "CUSTOMS"
 # A licensed business's own login: sees and submits only its own returns and clearances.
 BUSINESS_ROLES = ("EXPORTER", "OPERATOR")
 
@@ -71,6 +74,14 @@ class StaffUser(BaseModel):
     @property
     def can_review_cases(self) -> bool:
         return self.role in ("ADMIN", "REGISTRY", "INSPECTOR")
+
+    @property
+    def can_manage_finance(self) -> bool:
+        return self.role in ("ADMIN", "FINANCE")
+
+    @property
+    def is_customs(self) -> bool:
+        return self.role == CUSTOMS_ROLE
 
 
 def current_user(request: Request, conn: Conn) -> StaffUser:
@@ -115,11 +126,18 @@ def require_admin(user: Annotated[StaffUser, Depends(current_staff)]) -> StaffUs
     return user
 
 
+def require_finance(user: Annotated[StaffUser, Depends(current_staff)]) -> StaffUser:
+    if not user.can_manage_finance:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Finance staff only")
+    return user
+
+
 AnyUser = Annotated[StaffUser, Depends(current_user)]
 Staff = Annotated[StaffUser, Depends(current_staff)]
 Registry = Annotated[StaffUser, Depends(require_registry)]
 CaseReviewer = Annotated[StaffUser, Depends(require_case_reviewer)]
 Admin = Annotated[StaffUser, Depends(require_admin)]
+Finance = Annotated[StaffUser, Depends(require_finance)]
 
 
 class LoginIn(BaseModel):
@@ -169,10 +187,12 @@ def me(user: AnyUser) -> StaffUser:
 
 
 @router.get("/api/auth/features")
-def features(request: Request, _: AnyUser) -> dict:
+def features(request: Request, _: AnyUser, conn: Conn) -> dict:
     """Which optional parts of the dashboard are switched on."""
     s = request.app.state.settings
-    return {"levy_enabled": s.levy_enabled, "public_register": s.public_register}
+    # The levy appears once the Board has entered at least one levy rate (Settings / Finance).
+    levy = conn.execute("SELECT EXISTS (SELECT 1 FROM levy_rates) AS on").fetchone()["on"]
+    return {"levy_enabled": levy, "public_register": s.public_register}
 
 
 def create_staff_user(conn, email: str, display_name: str, password: str, role: str,

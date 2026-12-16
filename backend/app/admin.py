@@ -107,7 +107,7 @@ class StaffIn(BaseModel):
     email: Annotated[str, Field(min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+$")]
     display_name: Annotated[str, Field(min_length=1, max_length=200)]
     password: Annotated[str, Field(min_length=10, max_length=200)]
-    role: Literal["ADMIN", "REGISTRY", "INSPECTOR", "VIEWER", "EXPORTER", "OPERATOR"] = "VIEWER"
+    role: Literal["ADMIN", "REGISTRY", "INSPECTOR", "FINANCE", "VIEWER", "EXPORTER", "OPERATOR", "CUSTOMS"] = "VIEWER"
     business_id: uuid.UUID | None = None
 
     @model_validator(mode="after")

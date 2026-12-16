@@ -47,11 +47,13 @@ import pg.spiceboard.field.domain.QualityGrade
 import pg.spiceboard.field.domain.ValidationError
 import pg.spiceboard.field.domain.Validators
 import pg.spiceboard.field.domain.GradingScheme
+import pg.spiceboard.field.domain.LevyEstimate
 import pg.spiceboard.field.domain.LotMeasurements
 import pg.spiceboard.field.domain.ReferenceData
 import pg.spiceboard.field.domain.validate
 import pg.spiceboard.field.ui.appViewModel
 import pg.spiceboard.field.ui.components.CheckRow
+import pg.spiceboard.field.ui.finance.LevyEstimateCard
 import pg.spiceboard.field.ui.components.ChoiceChips
 import pg.spiceboard.field.ui.components.DateField
 import pg.spiceboard.field.ui.components.FarmerPickerField
@@ -130,6 +132,13 @@ class InspectionFormViewModel(
 
     /** The grade the app suggests (never imposes) from the measurements taken so far. */
     val suggestedGrade: QualityGrade? get() = reference.suggestGrade(form.commodity, form.measurements)
+
+    /** Export and stabilization levy the lot would attract at today's Board rates; null until weighed. */
+    val levyEstimate: LevyEstimate?
+        get() = Validators.parseDecimal(form.weightKg)?.takeIf { it > 0 }?.let { kg ->
+            val day = java.time.Instant.ofEpochMilli(form.date).atZone(java.time.ZoneId.of("Pacific/Port_Moresby")).toLocalDate()
+            reference.estimateLevy(form.commodity, form.grade ?: suggestedGrade, kg, day)
+        }
 
     init {
         viewModelScope.launch {
@@ -327,6 +336,7 @@ fun InspectionFormScreen(onBack: () -> Unit, onSaved: () -> Unit) {
             stringResource(R.string.inspection_final_grade), QualityGrade.entries, f.grade, { g -> vm.update { copy(grade = g) } },
             optionLabel = { stringResource(it.labelRes()) }, error = e["grade"], required = true,
         )
+        vm.levyEstimate?.let { LevyEstimateCard(it) }
         PhotoField(
             stringResource(R.string.photos), f.photos,
             onAdd = { name -> vm.update { copy(photos = photos + name) } },

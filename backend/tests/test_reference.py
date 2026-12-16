@@ -12,6 +12,7 @@ STATUTORY = {
 def _restore(code):
     with psycopg.connect(DB_URL, autocommit=True) as conn:
         conn.execute("DELETE FROM grade_rules WHERE commodity = %s", (code,))
+        conn.execute("DELETE FROM stabilization_accounts WHERE commodity = %s", (code,))
         conn.execute("DELETE FROM commodities WHERE code = %s", (code,))
 
 

@@ -341,4 +341,18 @@
     <string name="case_description">Wanem samting yu lukim</string>
     <string name="case_action_taken">Wanem samting yu mekim</string>
     <string name="case_location_name">Nem bilong ples</string>
+
+    <!-- Levy estimate and Stabilization Fund bounty (slice 3) -->
+    <string name="levy_estimate_title">Takis bilong dispela lot (tingting tasol)</string>
+    <string name="levy_export_value">Takis bilong salim ausait: %1$s</string>
+    <string name="levy_depends_on_fob">i bihainim prais bilong salim ausait (FOB)</string>
+    <string name="levy_no_rate">Bod i no makim prais yet</string>
+    <string name="levy_stabilization_value">Takis bilong Stabilization Fan: %1$s</string>
+    <string name="levy_stabilization_not_collected">Takis bilong Stabilization Fan: nogat long prais bilong nau</string>
+    <string name="levy_estimate_hint">Tingting tasol. Ekspota i save peim takis taim em i kisim klirens.</string>
+    <string name="bounty_title">Spais Stabilization Fan</string>
+    <string name="bounty_eligible">%1$s: prais i daun. Ol fama inap askim bounti %2$s long wan kilo.</string>
+    <string name="bounty_not_needed">%1$s: prais %2$s long wan kilo, nogat bounti nau.</string>
+    <string name="bounty_none">%1$s: Bod i no makim bounti.</string>
+    <string name="bounty_hint">Ol askim i go long ofis bilong Bod. Prais long las sink.</string>
 </resources>

@@ -6,10 +6,15 @@ import pg.spiceboard.field.domain.CommodityCategory
 import pg.spiceboard.field.domain.CommoditySpec
 import pg.spiceboard.field.domain.GradeRule
 import pg.spiceboard.field.domain.GradingScheme
+import pg.spiceboard.field.domain.LevyBasis
+import pg.spiceboard.field.domain.LevyKind
+import pg.spiceboard.field.domain.LevyRate
 import pg.spiceboard.field.domain.LicenceTypeSpec
+import pg.spiceboard.field.domain.PriceBand
 import pg.spiceboard.field.domain.QualityGrade
 import pg.spiceboard.field.domain.ReferenceData
 import pg.spiceboard.field.domain.TradeActivity
+import java.time.LocalDate
 
 /**
  * Parses the "reference" block of GET /api/v1/sync/pull. Lenient on purpose: an entry with an
@@ -25,7 +30,37 @@ object ReferenceJson {
         commodities = json.optJSONArray("commodities").objects().mapNotNull(::commodity),
         gradeRules = json.optJSONArray("grade_rules").objects().mapNotNull(::gradeRule),
         licenceTypes = json.optJSONArray("licence_types").objects().mapNotNull(::licenceType),
+        levyRates = json.optJSONArray("levy_rates").objects().mapNotNull(::levyRate),
+        priceBands = json.optJSONArray("price_bands").objects().mapNotNull(::priceBand),
     )
+
+    private fun date(o: JSONObject, name: String): LocalDate? =
+        o.str(name)?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+
+    private fun levyRate(o: JSONObject): LevyRate? {
+        return LevyRate(
+            kind = o.enum<LevyKind>("kind") ?: return null,
+            commodity = o.str("commodity") ?: return null,
+            grade = o.str("grade"),
+            basis = o.enum<LevyBasis>("basis") ?: return null,
+            rate = o.dbl("rate") ?: return null,
+            effectiveFrom = date(o, "effective_from") ?: return null,
+            effectiveTo = date(o, "effective_to"),
+        )
+    }
+
+    private fun priceBand(o: JSONObject): PriceBand? {
+        return PriceBand(
+            commodity = o.str("commodity") ?: return null,
+            active = o.optBoolean("active", true),
+            levyTriggerToea = o.lng("levy_trigger_toea_per_kg"),
+            bountyFloorToea = o.lng("bounty_floor_toea_per_kg"),
+            bountySharePct = o.dbl("bounty_share_pct") ?: 50.0,
+            bountyCapToea = o.lng("bounty_cap_toea_per_kg"),
+            pricePeriod = o.str("period"),
+            priceToea = o.lng("price_toea_per_kg"),
+        )
+    }
 
     internal fun JSONObject.strings(name: String): List<String> {
         val a = optJSONArray(name) ?: return emptyList()
