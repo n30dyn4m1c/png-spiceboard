@@ -78,4 +78,6 @@ dependencies {
     testImplementation(libs.junit)
     // Android's own org.json is a stub in local unit tests; this is the real thing.
     testImplementation(libs.json)
+    // Replays MigrationSql on a real SQLite in plain JVM tests (MigrationSqlTest); test-only.
+    testImplementation(libs.sqlite.jdbc)
 }

@@ -189,7 +189,7 @@ async function openBusiness(id) {
 }
 
 const LICENCE_TYPES = Object.entries(KIND_LABEL);
-const CROP_OPTIONS = () => Object.entries(COMMODITY_LABEL);
+const CROP_OPTIONS = () => commodityOptions(true);
 
 function licenceForm(b, l) {
   const issued = l ? l.status !== "APPLIED" && l.status !== "REJECTED" : false;

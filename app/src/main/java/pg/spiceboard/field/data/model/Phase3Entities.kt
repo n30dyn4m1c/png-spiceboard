@@ -9,7 +9,7 @@ import pg.spiceboard.field.domain.CaseType
 import pg.spiceboard.field.domain.Commodity
 
 /*
- * Tables added in database version 2 (Phase 3). Any change here needs a new Migration in
+ * Tables added in database version 2 (Phase 3 and statutory alignment). Any change here needs a new Migration in
  * AppDatabase: the CREATE TABLE statements there must match these classes exactly.
  */
 
@@ -50,6 +50,19 @@ data class RegisterLicence(
     @ColumnInfo(name = "business_name") val businessName: String,
     val province: String?,
     val district: String?,
+)
+
+/**
+ * Board reference data pulled from the server (commodities, grade limits, licence types, levy
+ * rates, stabilization price bands), kept as the server's JSON and parsed by ReferenceJson. One
+ * row per [kind]; read-only on the phone. Added in database version 2.
+ */
+@Entity(tableName = "reference_data")
+data class ReferenceRow(
+    @PrimaryKey val kind: String,
+    val etag: String,
+    val body: String,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
 )
 
 /** Photos the server has confirmed it holds in full, so they are never sent twice. */

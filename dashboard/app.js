@@ -9,15 +9,19 @@
 const SERIES = { A: "--series-1", B: "--series-2", C: "--series-3", D: "--series-4", REJECT: "--series-5", UNGRADED: "--series-6" };
 const GRADE_ORDER = ["A", "B", "C", "D", "REJECT", "UNGRADED"];
 const GRADE_LABEL = { A: "Grade A", B: "Grade B", C: "Grade C", D: "Grade D", REJECT: "Reject", UNGRADED: "Not graded" };
+// Filled from /api/reference at sign-in: the Board configures its commodities (see Settings).
+// These are only the fallback names if that call fails.
 const COMMODITY_LABEL = {
-  VANILLA: "Vanilla", CARDAMOM: "Cardamom", NUTMEG: "Nutmeg", CINNAMON: "Cinnamon", PEPPER: "Pepper",
-  CHILLI: "Chilli", TURMERIC: "Turmeric", GINGER: "Ginger", OTHER: "Other",
+  VANILLA: "Vanilla", CARDAMOM: "Cardamom", NUTMEG: "Nutmeg and mace", ANNATTO: "Annatto", GINGER: "Ginger",
+  TURMERIC: "Turmeric", CINNAMON: "Cinnamon", PEPPER: "Black pepper", CLOVES: "Cloves", MINT: "Mint",
+  CHILLI: "Chillies", OTHER: "Other",
 };
+const CATEGORY_LABEL = { POD_SEED: "Pod and seed", ROOT_BARK: "Root and bark", FRUIT_BUD_LEAF: "Fruit, bud and leaf", OTHER: "Other" };
 const FORM_LABEL = { GREEN: "Green", CURED: "Cured", DRIED: "Dried", OTHER: "Other" };
 const TABLE_LABEL = { farmers: "Farmer", plots: "Plot", visits: "Visit", harvests: "Harvest", purchases: "Purchase", inspection_lots: "Inspection" };
 const PNG_TZ = "Pacific/Port_Moresby";
 
-const state = { me: null, features: {}, map: null, mapLayer: null, mapControl: null, mapLoaded: false, tab: "overview" };
+const state = { me: null, features: {}, reference: { commodities: [], grade_rules: [] }, map: null, mapLayer: null, mapControl: null, mapLoaded: false, tab: "overview" };
 const ROLE_LABEL = { ADMIN: "Admin", REGISTRY: "Register staff", VIEWER: "Viewer (read only)", EXPORTER: "Exporter" };
 const CASE_TYPE_LABEL = {
   UNLICENSED_TRADING: "Unlicensed trading", EXPIRED_LICENCE: "Expired licence", TAMPERED_PRODUCT: "Tampered product",
@@ -609,6 +613,22 @@ $("#staff-form").addEventListener("submit", async (e) => {
 
 Object.assign(tabLoaders, { overview: loadOverview, map: loadMap, phones: loadPhones, staff: loadStaff });
 
+// ------------------------------------------------------------------ reference data
+
+async function loadReference() {
+  try {
+    state.reference = await api("api/reference");
+    for (const c of state.reference.commodities) COMMODITY_LABEL[c.code] = c.name;
+  } catch (_) { /* keep the fallback names */ }
+}
+
+/* [[code, name]] of active commodities, for pickers; regulatedOnly for licences, levies and the fund. */
+function commodityOptions(regulatedOnly = false) {
+  const list = state.reference.commodities.filter((c) => c.active && (!regulatedOnly || c.regulated));
+  return list.length ? list.map((c) => [c.code, c.name])
+    : Object.entries(COMMODITY_LABEL).filter(([code]) => !regulatedOnly || code !== "OTHER");
+}
+
 // ------------------------------------------------------------------ start
 
 async function start() {
@@ -618,6 +638,7 @@ async function start() {
   document.querySelectorAll("[data-admin]").forEach((n) => { n.hidden = !isAdmin(); });
   document.querySelectorAll("[data-registry]").forEach((n) => { n.hidden = !isRegistry(); });
   state.features = await api("api/auth/features");
+  await loadReference();
   document.querySelectorAll("[data-levy]").forEach((n) => { n.hidden = !state.features.levy_enabled; });
   // An exporter's login sees its own export returns and nothing else.
   document.querySelectorAll(".tabs button").forEach((b) => { b.hidden = isExporter() ? b.dataset.tab !== "returns" : b.hasAttribute("data-admin") && !isAdmin(); });

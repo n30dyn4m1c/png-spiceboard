@@ -34,12 +34,15 @@
     <string name="role_supervisor">Bosman</string>
     <string name="commodity_vanilla">Vanila</string>
     <string name="commodity_cardamom">Kadamom</string>
-    <string name="commodity_nutmeg">Natmek</string>
+    <string name="commodity_nutmeg">Natmek na mes</string>
     <string name="commodity_cinnamon">Sinamon</string>
-    <string name="commodity_pepper">Pepa</string>
-    <string name="commodity_chilli">Lombo</string>
+    <string name="commodity_pepper">Blak pepa</string>
+    <string name="commodity_chilli">Lombo (paprika, pimento, tabasco)</string>
     <string name="commodity_turmeric">Kawawar yelo (turmeric)</string>
     <string name="commodity_ginger">Kawawar</string>
+    <string name="commodity_annatto">Anato</string>
+    <string name="commodity_cloves">Klov</string>
+    <string name="commodity_mint">Min</string>
     <string name="commodity_other">Narapela</string>
     <string name="form_green">Grin</string>
     <string name="form_cured">Kiaim pinis</string>
@@ -227,6 +230,8 @@
     <string name="inspection_moisture">Wara insait (moisture)</string>
     <string name="inspection_colour">Kala</string>
     <string name="inspection_splits">Ol bin i bruk</string>
+    <string name="inspection_foreign_matter">Ol samting i no spais (ston, stik, graun)</string>
+    <string name="inspection_defects">Bagarap (bruk, binatang i kaikai, kala i no stret)</string>
     <string name="inspection_mould">I gat das (mould)</string>
     <string name="inspection_section_grade">Grade</string>
     <string name="inspection_suggested">Grade ap i tingim: %1$s</string>

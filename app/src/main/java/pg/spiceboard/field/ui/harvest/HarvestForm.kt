@@ -36,6 +36,7 @@ import pg.spiceboard.field.domain.ValidationError
 import pg.spiceboard.field.domain.Validators
 import pg.spiceboard.field.domain.validate
 import pg.spiceboard.field.ui.appViewModel
+import pg.spiceboard.field.ui.rememberReference
 import pg.spiceboard.field.ui.components.ChoiceChips
 import pg.spiceboard.field.ui.components.DateField
 import pg.spiceboard.field.ui.components.FarmerPickerField
@@ -154,7 +155,7 @@ fun HarvestFormScreen(onBack: () -> Unit, onSaved: () -> Unit) {
         }
         DateField(stringResource(R.string.date), f.date, { d -> vm.update { copy(date = d) } }, error = e["date"])
         PickerField(
-            stringResource(R.string.commodity), Commodity.entries, f.commodity, { c -> vm.update { copy(commodity = c) } },
+            stringResource(R.string.commodity), rememberReference().selectableCommodities(f.commodity), f.commodity, { c -> vm.update { copy(commodity = c) } },
             optionLabel = { stringResource(it.labelRes()) }, required = true,
         )
         ChoiceChips(

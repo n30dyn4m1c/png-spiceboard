@@ -46,6 +46,9 @@ fun Commodity.labelRes(): Int = when (this) {
     Commodity.CHILLI -> R.string.commodity_chilli
     Commodity.TURMERIC -> R.string.commodity_turmeric
     Commodity.GINGER -> R.string.commodity_ginger
+    Commodity.ANNATTO -> R.string.commodity_annatto
+    Commodity.CLOVES -> R.string.commodity_cloves
+    Commodity.MINT -> R.string.commodity_mint
     Commodity.OTHER -> R.string.commodity_other
 }
 

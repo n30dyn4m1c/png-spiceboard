@@ -44,6 +44,7 @@ import pg.spiceboard.field.domain.ValidationError
 import pg.spiceboard.field.domain.Validators
 import pg.spiceboard.field.domain.validate
 import pg.spiceboard.field.ui.appViewModel
+import pg.spiceboard.field.ui.rememberReference
 import pg.spiceboard.field.ui.components.ChoiceChips
 import pg.spiceboard.field.ui.components.DateField
 import pg.spiceboard.field.ui.components.FarmerPickerField
@@ -218,7 +219,7 @@ fun PurchaseFormScreen(onBack: () -> Unit, onSaved: () -> Unit) {
 
         SectionTitle(stringResource(R.string.purchase_section_what))
         PickerField(
-            stringResource(R.string.commodity), Commodity.entries, f.commodity, { c -> vm.update { copy(commodity = c) } },
+            stringResource(R.string.commodity), rememberReference().selectableCommodities(f.commodity), f.commodity, { c -> vm.update { copy(commodity = c) } },
             optionLabel = { stringResource(it.labelRes()) }, required = true,
         )
         ChoiceChips(

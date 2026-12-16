@@ -35,6 +35,7 @@ import pg.spiceboard.field.R
 import pg.spiceboard.field.data.model.InspectionLot
 import pg.spiceboard.field.data.repo.FarmerRepository
 import pg.spiceboard.field.data.repo.RecordStamper
+import pg.spiceboard.field.data.repo.ReferenceRepository
 import pg.spiceboard.field.data.repo.TradeRepository
 import pg.spiceboard.field.domain.BeanColour
 import pg.spiceboard.field.domain.Commodity
@@ -45,7 +46,9 @@ import pg.spiceboard.field.domain.ProductForm
 import pg.spiceboard.field.domain.QualityGrade
 import pg.spiceboard.field.domain.ValidationError
 import pg.spiceboard.field.domain.Validators
-import pg.spiceboard.field.domain.VanillaGrading
+import pg.spiceboard.field.domain.GradingScheme
+import pg.spiceboard.field.domain.LotMeasurements
+import pg.spiceboard.field.domain.ReferenceData
 import pg.spiceboard.field.domain.validate
 import pg.spiceboard.field.ui.appViewModel
 import pg.spiceboard.field.ui.components.CheckRow
@@ -76,6 +79,8 @@ data class InspectionForm(
     val colour: BeanColour? = null,
     val moisturePct: String = "",
     val splitPct: String = "",
+    val foreignMatterPct: String = "",
+    val defectsPct: String = "",
     val mould: Boolean = false,
     val grade: QualityGrade? = null,
     val photos: List<String> = emptyList(),
@@ -87,14 +92,15 @@ data class InspectionForm(
 ) : Parcelable {
     val gps: GpsFix? get() = if (lat != null && lng != null) GpsFix(lat, lng, accuracyM ?: 0f, gpsTime ?: 0L) else null
 
-    /** Suggestion is vanilla-only until other commodities have agreed standards. */
-    val suggestedGrade: QualityGrade?
-        get() = if (commodity != Commodity.VANILLA) null else VanillaGrading.suggest(
+    val measurements: LotMeasurements
+        get() = LotMeasurements(
             lengthCm = Validators.parseDecimal(lengthCm),
             moisturePct = Validators.parseDecimal(moisturePct),
             colour = colour,
-            mouldPresent = mould,
             splitPct = Validators.parseDecimal(splitPct),
+            foreignMatterPct = Validators.parseDecimal(foreignMatterPct),
+            defectsPct = Validators.parseDecimal(defectsPct),
+            mouldPresent = mould,
         )
 }
 
@@ -104,7 +110,11 @@ class InspectionFormViewModel(
     private val farmers: FarmerRepository,
     private val trade: TradeRepository,
     private val stamper: RecordStamper,
+    referenceRepo: ReferenceRepository,
 ) : ViewModel() {
+    /** Commodities and grade limits from the Board; defaults until the first sync. */
+    var reference by mutableStateOf(ReferenceData.DEFAULT)
+        private set
     var form by handle.saveable { mutableStateOf(InspectionForm()) }
         private set
     var errors by mutableStateOf<Map<String, ValidationError>>(emptyMap())
@@ -115,7 +125,16 @@ class InspectionFormViewModel(
         private set
     private var attempted = false
 
+    /** Vanilla beans or generic dried-spice grading, as the Board configured this commodity. */
+    val scheme: GradingScheme get() = reference.gradingFor(form.commodity)
+
+    /** The grade the app suggests (never imposes) from the measurements taken so far. */
+    val suggestedGrade: QualityGrade? get() = reference.suggestGrade(form.commodity, form.measurements)
+
     init {
+        viewModelScope.launch {
+            referenceRepo.data.collect { reference = it; if (attempted) errors = validateForm() }
+        }
         if (form.id.isEmpty()) {
             val id = stamper.newId()
             form = form.copy(id = id, lotCode = LotCodes.generate(form.commodity, form.date, id))
@@ -139,7 +158,7 @@ class InspectionFormViewModel(
 
     private fun validateForm(): Map<String, ValidationError> {
         val f = form
-        val vanilla = f.commodity == Commodity.VANILLA
+        val vanilla = scheme == GradingScheme.VANILLA
         return validate {
             check("date", Validators.notInFuture(f.date, System.currentTimeMillis()))
             check("weightKg", Validators.decimal(f.weightKg, Limits.QUANTITY_KG_MIN, Limits.QUANTITY_KG_MAX, required = false))
@@ -147,9 +166,13 @@ class InspectionFormViewModel(
             check("moisturePct", Validators.decimal(f.moisturePct, Limits.MOISTURE_PCT_MIN, Limits.MOISTURE_PCT_MAX))
             check("splitPct", Validators.decimal(f.splitPct, 0.0, Limits.SPLIT_PCT_MAX, required = false))
             if (vanilla) check("colour", Validators.requiredChoice(f.colour))
+            if (!vanilla) {
+                check("foreignMatterPct", Validators.decimal(f.foreignMatterPct, 0.0, Limits.FOREIGN_MATTER_PCT_MAX, required = false))
+                check("defectsPct", Validators.decimal(f.defectsPct, 0.0, Limits.DEFECTS_PCT_MAX, required = false))
+            }
             check("grade", Validators.requiredChoice(f.grade))
             // Overriding the suggestion is allowed, but the reason must be written down for audit.
-            val suggested = f.suggestedGrade
+            val suggested = suggestedGrade
             if (suggested != null && f.grade != null && f.grade != suggested && f.notes.isBlank()) {
                 check("notes", ValidationError.OVERRIDE_REASON_REQUIRED)
             }
@@ -161,6 +184,7 @@ class InspectionFormViewModel(
         errors = validateForm()
         if (errors.isNotEmpty() || saving) return
         saving = true
+        val vanillaScheme = scheme == GradingScheme.VANILLA
         viewModelScope.launch {
             var f = form
             // Practically impossible, but the column is UNIQUE, so re-roll rather than crash.
@@ -180,12 +204,12 @@ class InspectionFormViewModel(
                     commodity = f.commodity,
                     form = f.form,
                     weightKg = Validators.parseDecimal(f.weightKg),
-                    beanLengthCm = Validators.parseDecimal(f.lengthCm),
-                    colour = f.colour,
+                    beanLengthCm = if (vanillaScheme) Validators.parseDecimal(f.lengthCm) else null,
+                    colour = if (vanillaScheme) f.colour else null,
                     moisturePct = Validators.parseDecimal(f.moisturePct),
-                    splitPct = Validators.parseDecimal(f.splitPct),
+                    splitPct = if (vanillaScheme) Validators.parseDecimal(f.splitPct) else null,
                     mouldPresent = f.mould,
-                    suggestedGrade = f.suggestedGrade,
+                    suggestedGrade = suggestedGrade,
                     grade = f.grade!!,
                     photos = f.photos,
                     latitude = f.lat,
@@ -193,6 +217,8 @@ class InspectionFormViewModel(
                     gpsAccuracyM = f.accuracyM,
                     notes = f.notes.trim().ifEmpty { null },
                     meta = stamper.newMeta(),
+                    foreignMatterPct = if (vanillaScheme) null else Validators.parseDecimal(f.foreignMatterPct),
+                    defectsPct = if (vanillaScheme) null else Validators.parseDecimal(f.defectsPct),
                 ),
             )
             saving = false
@@ -203,7 +229,7 @@ class InspectionFormViewModel(
 
 @Composable
 fun InspectionFormScreen(onBack: () -> Unit, onSaved: () -> Unit) {
-    val vm = appViewModel { c, h -> InspectionFormViewModel(h, c.farmers, c.trade, c.stamper) }
+    val vm = appViewModel { c, h -> InspectionFormViewModel(h, c.farmers, c.trade, c.stamper, c.reference) }
     val context = LocalContext.current
     LaunchedEffect(vm.saved) {
         if (vm.saved) {
@@ -213,7 +239,8 @@ fun InspectionFormScreen(onBack: () -> Unit, onSaved: () -> Unit) {
     }
     val f = vm.form
     val e = vm.errors
-    val suggested = f.suggestedGrade
+    val suggested = vm.suggestedGrade
+    val vanilla = vm.scheme == GradingScheme.VANILLA
 
     FormScaffold(stringResource(R.string.inspection_title), onBack, vm.saving, vm::save) {
         Card(Modifier.fillMaxWidth()) {
@@ -235,7 +262,7 @@ fun InspectionFormScreen(onBack: () -> Unit, onSaved: () -> Unit) {
             )
         }
         PickerField(
-            stringResource(R.string.commodity), Commodity.entries, f.commodity, { c -> vm.update { copy(commodity = c) } },
+            stringResource(R.string.commodity), vm.reference.selectableCommodities(f.commodity), f.commodity, { c -> vm.update { copy(commodity = c) } },
             optionLabel = { stringResource(it.labelRes()) }, required = true,
         )
         ChoiceChips(
@@ -248,15 +275,28 @@ fun InspectionFormScreen(onBack: () -> Unit, onSaved: () -> Unit) {
             stringResource(R.string.inspection_weight), f.weightKg, { v -> vm.update { copy(weightKg = v) } },
             error = e["weightKg"], keyboardType = KeyboardType.Decimal, suffix = "kg",
         )
-        TextInput(
-            stringResource(R.string.inspection_length), f.lengthCm, { v -> vm.update { copy(lengthCm = v) } },
-            error = e["lengthCm"], required = f.commodity == Commodity.VANILLA, keyboardType = KeyboardType.Decimal, suffix = "cm",
-        )
+        if (vanilla) {
+            TextInput(
+                stringResource(R.string.inspection_length), f.lengthCm, { v -> vm.update { copy(lengthCm = v) } },
+                error = e["lengthCm"], required = true, keyboardType = KeyboardType.Decimal, suffix = "cm",
+            )
+        }
         TextInput(
             stringResource(R.string.inspection_moisture), f.moisturePct, { v -> vm.update { copy(moisturePct = v) } },
             error = e["moisturePct"], required = true, keyboardType = KeyboardType.Decimal, suffix = "%",
         )
-        if (f.commodity == Commodity.VANILLA) {
+        if (!vanilla) {
+            TextInput(
+                stringResource(R.string.inspection_foreign_matter), f.foreignMatterPct,
+                { v -> vm.update { copy(foreignMatterPct = v) } },
+                error = e["foreignMatterPct"], keyboardType = KeyboardType.Decimal, suffix = "%",
+            )
+            TextInput(
+                stringResource(R.string.inspection_defects), f.defectsPct, { v -> vm.update { copy(defectsPct = v) } },
+                error = e["defectsPct"], keyboardType = KeyboardType.Decimal, suffix = "%",
+            )
+        }
+        if (vanilla) {
             ChoiceChips(
                 stringResource(R.string.inspection_colour), BeanColour.entries, f.colour, { c -> vm.update { copy(colour = c) } },
                 optionLabel = { stringResource(it.labelRes()) }, error = e["colour"], required = true,

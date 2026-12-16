@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .audit import audit
 from .auth import Conn, Registry, Staff
+from .reference import require_commodities
 from .schemas import Commodity
 
 router = APIRouter(prefix="/api/register")
@@ -182,7 +183,7 @@ def update_business(business_id: uuid.UUID, body: BusinessIn, user: Registry, co
 class LicenceFields(BaseModel):
     licence_type: LicenceType
     licence_no: Annotated[str, Field(max_length=64)] | None = None
-    commodities: Annotated[list[Commodity], Field(max_length=10)] = []
+    commodities: Annotated[list[Commodity], Field(max_length=32)] = []
     applied_on: date | None = None
     issued_on: date | None = None
     expires_on: date | None = None
@@ -251,6 +252,7 @@ def create_licence(body: LicenceCreate, user: Registry, conn: Conn) -> dict:
     def write():
         with conn.transaction():
             _business_or_404(conn, body.business_id)
+            require_commodities(conn, body.commodities, regulated=True)
             conn.execute(
                 f"INSERT INTO licences (id, business_id, status, {', '.join(_LICENCE_COLS)}, created_by, updated_by)"
                 f" VALUES (%s, %s, %s, {', '.join(['%s'] * len(_LICENCE_COLS))}, %s, %s)",
@@ -270,6 +272,7 @@ def update_licence(licence_id: uuid.UUID, body: LicenceFields, user: Registry, c
     def write():
         with conn.transaction():
             before = _licence_or_404(conn, licence_id, lock=True)
+            require_commodities(conn, body.commodities, regulated=True)
             conn.execute(
                 f"UPDATE licences SET {', '.join(f'{c} = %s' for c in _LICENCE_COLS)},"
                 " updated_at = now(), updated_by = %s WHERE id = %s",

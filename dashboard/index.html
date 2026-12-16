@@ -31,6 +31,7 @@
         <button role="tab" data-tab="returns">Export returns</button>
         <button role="tab" data-tab="enforcement">Enforcement</button>
         <button role="tab" data-tab="phones">Phones &amp; sync</button>
+        <button role="tab" data-tab="settings">Settings</button>
         <button role="tab" data-tab="staff" data-admin>Staff</button>
       </nav>
       <div class="user"><span id="user-name"></span> <button id="logout" class="link">Sign out</button></div>
@@ -232,6 +233,18 @@
         </article>
       </section>
 
+      <!-- Settings: Board reference data (settings.js) -->
+      <section id="tab-settings" class="tab" hidden>
+        <article class="card">
+          <header class="card-head">
+            <h2>Regulated commodities</h2>
+            <div class="card-tools"><button class="primary" id="commodity-add" data-admin>Add a commodity</button></div>
+          </header>
+          <p class="muted small">The spices the Board regulates under the Spice Industry Act, in its three groups. Phones get this list on their next sync. Codes never change: hide a commodity instead of deleting it. Grade limits are placeholders until the Board confirms its grading standard.</p>
+          <div id="commodity-table" class="table-wrap"></div>
+        </article>
+      </section>
+
       <!-- Staff -->
       <section id="tab-staff" class="tab" hidden>
         <article class="card">
@@ -294,5 +307,6 @@
   <script src="register.js"></script>
   <script src="returns.js"></script>
   <script src="enforcement.js"></script>
+  <script src="settings.js"></script>
 </body>
 </html>

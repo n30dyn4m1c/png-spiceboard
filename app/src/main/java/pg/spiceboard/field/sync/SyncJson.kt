@@ -9,7 +9,20 @@ import pg.spiceboard.field.data.model.Plot
 import pg.spiceboard.field.data.model.Purchase
 import pg.spiceboard.field.data.model.RecordMeta
 import pg.spiceboard.field.data.model.User
+import pg.spiceboard.field.data.model.RegisterLicence
 import pg.spiceboard.field.data.model.Visit
+import pg.spiceboard.field.domain.AgeBand
+import pg.spiceboard.field.domain.AreaSource
+import pg.spiceboard.field.domain.Commodity
+import pg.spiceboard.field.domain.Gender
+import pg.spiceboard.field.domain.GeoPoint
+import pg.spiceboard.field.domain.LicenceCheck
+import pg.spiceboard.field.domain.SyncStatus
+import pg.spiceboard.field.sync.ReferenceJson.dbl
+import pg.spiceboard.field.sync.ReferenceJson.enum
+import pg.spiceboard.field.sync.ReferenceJson.lng
+import pg.spiceboard.field.sync.ReferenceJson.objects
+import pg.spiceboard.field.sync.ReferenceJson.str
 
 /**
  * JSON wire format for POST /api/v1/sync/push (see backend/app/schemas.py).
@@ -180,11 +193,100 @@ object SyncJson {
         putOrNull("colour", i.colour?.name)
         putOrNull("moisture_pct", i.moisturePct)
         putOrNull("split_pct", i.splitPct)
+        putOrNull("foreign_matter_pct", i.foreignMatterPct)
+        putOrNull("defects_pct", i.defectsPct)
         put("mould_present", i.mouldPresent)
         putOrNull("suggested_grade", i.suggestedGrade?.name)
         put("grade", i.grade.name)
         put("photos", JSONArray(i.photos))
         location(i.latitude, i.longitude, i.gpsAccuracyM)
         putOrNull("notes", i.notes)
+    }
+
+    // ---------------------------------------------------------------- pull (GET /api/v1/sync/pull)
+
+    /** Parses one page of the pull answer. Records that do not parse are skipped, not fatal. */
+    fun decodePullResponse(body: String, now: Long): PullResult.Page {
+        val json = JSONObject(body)
+        val register = json.optJSONObject("register")?.let { r ->
+            RegisterSnapshot(r.getString("etag"), r.optJSONArray("licences").objects().mapNotNull(::registerLicence))
+        }
+        val reference = json.optJSONObject("reference")?.let { r -> ReferenceSnapshot(r.getString("etag"), r.toString()) }
+        return PullResult.Page(
+            farmers = json.optJSONArray("farmers").objects().mapNotNull { runCatching { decodeFarmer(it, now) }.getOrNull() },
+            plots = json.optJSONArray("plots").objects().mapNotNull { runCatching { decodePlot(it, now) }.getOrNull() },
+            register = register,
+            reference = reference,
+            cursor = json.str("cursor"),
+            more = json.optBoolean("more", false),
+        )
+    }
+
+    /** A record from the server is stored as SYNCED: it is the server's copy. */
+    private fun decodeMeta(o: JSONObject, now: Long) = RecordMeta(
+        createdBy = o.getString("created_by"),
+        deviceId = o.getString("device_id"),
+        createdAt = o.getLong("created_at"),
+        updatedAt = o.getLong("updated_at"),
+        updatedBy = o.getString("updated_by"),
+        syncStatus = SyncStatus.SYNCED,
+        version = o.getInt("version"),
+        syncedAt = now,
+        deleted = o.optBoolean("deleted", false),
+    )
+
+    fun decodeFarmer(o: JSONObject, now: Long) = Farmer(
+        id = o.getString("id"),
+        fullName = o.getString("full_name"),
+        gender = o.enum<Gender>("gender") ?: Gender.NOT_STATED,
+        birthYear = o.lng("birth_year")?.toInt(),
+        ageBand = o.enum<AgeBand>("age_band"),
+        phone = o.str("phone"),
+        province = o.getString("province"),
+        district = o.getString("district"),
+        llg = o.optString("llg"),
+        village = o.optString("village"),
+        groupName = o.str("group_name"),
+        photo = o.str("photo"),
+        consentGiven = o.getBoolean("consent_given"),
+        consentAt = o.lng("consent_at"),
+        notes = o.str("notes"),
+        meta = decodeMeta(o, now),
+    )
+
+    fun decodePlot(o: JSONObject, now: Long) = Plot(
+        id = o.getString("id"),
+        farmerId = o.getString("farmer_id"),
+        name = o.getString("name"),
+        // A code this app version does not know is kept readable as OTHER.
+        commodity = Commodity.fromCode(o.str("commodity")) ?: Commodity.OTHER,
+        variety = o.str("variety"),
+        areaHa = o.dbl("area_ha"),
+        areaSource = o.enum<AreaSource>("area_source"),
+        vineCount = o.lng("vine_count")?.toInt(),
+        plantingYear = o.lng("planting_year")?.toInt(),
+        latitude = o.dbl("latitude"),
+        longitude = o.dbl("longitude"),
+        gpsAccuracyM = o.dbl("gps_accuracy_m")?.toFloat(),
+        boundary = o.optJSONArray("boundary").objects().map { GeoPoint(it.getDouble("lat"), it.getDouble("lng")) },
+        notes = o.str("notes"),
+        meta = decodeMeta(o, now),
+    )
+
+    private fun registerLicence(o: JSONObject): RegisterLicence? {
+        val no = o.str("licence_no") ?: return null
+        val crops = o.optJSONArray("commodities")
+        return RegisterLicence(
+            licenceKey = LicenceCheck.normalise(no),
+            licenceNo = no,
+            licenceType = o.optString("licence_type"),
+            status = o.optString("status"),
+            commodities = if (crops == null) emptyList() else (0 until crops.length()).map { crops.getString(it) },
+            issuedOn = o.str("issued_on"),
+            expiresOn = o.str("expires_on"),
+            businessName = o.optString("business_name"),
+            province = o.str("province"),
+            district = o.str("district"),
+        )
     }
 }

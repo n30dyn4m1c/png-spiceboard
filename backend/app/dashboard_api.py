@@ -327,7 +327,8 @@ _EXPORTS: dict[str, str] = {
                  " total_toea / 100.0 AS total_kina, location_name, latitude, longitude, notes, created_by,"
                  " created_at, version FROM purchases WHERE NOT deleted ORDER BY purchase_date",
     "inspections": "SELECT id, lot_code, farmer_id, purchase_id, seller_name, inspection_date, commodity, form,"
-                   " weight_kg, bean_length_cm, colour, moisture_pct, split_pct, mould_present, suggested_grade,"
+                   " weight_kg, bean_length_cm, colour, moisture_pct, split_pct, foreign_matter_pct, defects_pct,"
+                   " mould_present, suggested_grade,"
                    " grade, latitude, longitude, notes, created_by, created_at, version"
                    " FROM inspection_lots WHERE NOT deleted ORDER BY inspection_date",
     "cases": "SELECT c.id, c.case_date, c.case_type, c.business_name, c.licence_no, c.people_involved, c.commodity,"

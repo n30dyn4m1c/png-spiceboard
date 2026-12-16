@@ -34,6 +34,7 @@ import pg.spiceboard.field.domain.ValidationError
 import pg.spiceboard.field.domain.Validators
 import pg.spiceboard.field.domain.validate
 import pg.spiceboard.field.ui.appViewModel
+import pg.spiceboard.field.ui.rememberReference
 import pg.spiceboard.field.ui.components.BoundaryWalkField
 import pg.spiceboard.field.ui.components.CheckRow
 import pg.spiceboard.field.ui.components.ChoiceChips
@@ -181,7 +182,7 @@ fun PlotFormScreen(onBack: () -> Unit, onSaved: () -> Unit) {
         }
         TextInput(stringResource(R.string.plot_name), f.name, { v -> vm.update { copy(name = v) } }, error = e["name"], required = true)
         PickerField(
-            stringResource(R.string.commodity), Commodity.entries, f.commodity, { c -> vm.update { copy(commodity = c) } },
+            stringResource(R.string.commodity), rememberReference().selectableCommodities(f.commodity), f.commodity, { c -> vm.update { copy(commodity = c) } },
             optionLabel = { stringResource(it.labelRes()) }, required = true,
         )
         TextInput(stringResource(R.string.plot_variety), f.variety, { v -> vm.update { copy(variety = v) } })

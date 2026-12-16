@@ -8,13 +8,14 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import pg.spiceboard.field.data.model.ComplianceCase
+import pg.spiceboard.field.data.model.ReferenceRow
 import pg.spiceboard.field.data.model.RegisterLicence
 import pg.spiceboard.field.data.model.UploadedPhoto
 
 @Dao
 interface CaseDao {
     @Upsert
-    suspend fun upsert(case: ComplianceCase)
+    suspend fun upsert(item: ComplianceCase)
 
     @Query("SELECT * FROM compliance_cases WHERE deleted = 0 ORDER BY case_date DESC, created_at DESC LIMIT :limit")
     fun recent(limit: Int): Flow<List<ComplianceCase>>
@@ -76,4 +77,16 @@ interface PhotoUploadDao {
 
     @Query("SELECT COUNT(*) FROM uploaded_photos")
     fun uploadedCount(): Flow<Int>
+}
+
+@Dao
+interface ReferenceDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(row: ReferenceRow)
+
+    @Query("SELECT * FROM reference_data WHERE kind = :kind")
+    suspend fun get(kind: String): ReferenceRow?
+
+    @Query("SELECT * FROM reference_data WHERE kind = :kind")
+    fun observe(kind: String): Flow<ReferenceRow?>
 }

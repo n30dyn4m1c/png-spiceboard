@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from .audit import audit
 from .auth import AnyUser, Conn, Registry, Staff, StaffUser
+from .reference import require_commodities
 from .register import PNG, TODAY
 from .schemas import Commodity, ProductForm, QualityGrade
 
@@ -208,6 +209,7 @@ def update_return(return_id: uuid.UUID, body: ReturnUpdate, user: AnyUser, conn:
         raise HTTPException(422, "A nil return has no shipments")
     with conn.transaction():
         ret = _load(conn, user, return_id, write=True, lock=True)
+        require_commodities(conn, [c.commodity for c in body.consignments])
         start = ret["period"]
         end = _next_month(start)
         for i, c in enumerate(body.consignments, 1):

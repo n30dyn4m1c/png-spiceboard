@@ -9,6 +9,7 @@
     /api/returns/...   monthly export returns (staff, or an exporter's own login)
     /api/cases/...     compliance cases reported from the field (staff session)
     /api/photos/...    photos uploaded by phones (staff session)
+    /api/reference/... commodities, grade limits and other Board settings
     /api/public/...    the public licence register, only when PUBLIC_REGISTER is on
     /                  the dashboard itself (static files)
 """
@@ -20,7 +21,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import admin, auth, cases, dashboard_api, photos, register, returns
+from . import admin, auth, cases, dashboard_api, photos, reference, register, returns
 from .auth import Conn, Device
 from .config import Settings, load_settings
 from .db import make_pool, migrate
@@ -94,10 +95,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/v1/sync/pull")
     def pull(device_id: Device, conn: Conn, cursor: str | None = Query(default=None, max_length=2000),
              register_etag: str | None = Query(default=None, max_length=64),
+             reference_etag: str | None = Query(default=None, max_length=64),
              limit: int = Query(default=500, ge=1, le=1000)) -> dict:
         """Farmers and plots for this phone's areas, changed since `cursor`, plus the licence
-        register when it differs from `register_etag`. Call again while `more` is true."""
-        return pull_records(conn, device_id, cursor, register_etag, limit)
+        register and reference data when they differ from `register_etag` / `reference_etag`. Call again while `more` is true."""
+        return pull_records(conn, device_id, cursor, register_etag, limit, reference_etag)
 
     @app.get("/api/v1/ping")
     def ping(device_id: Device, conn: Conn) -> dict:
@@ -115,6 +117,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(register.public_router)
     app.include_router(returns.router)
     app.include_router(cases.router)
+    app.include_router(reference.router)
 
     if settings.dashboard_dir and settings.dashboard_dir.is_dir():
         app.mount("/", StaticFiles(directory=settings.dashboard_dir, html=True), name="dashboard")

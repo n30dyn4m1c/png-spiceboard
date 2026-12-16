@@ -35,12 +35,15 @@
     <string name="role_supervisor">Supervisor</string>
     <string name="commodity_vanilla">Vanilla</string>
     <string name="commodity_cardamom">Cardamom</string>
-    <string name="commodity_nutmeg">Nutmeg</string>
+    <string name="commodity_nutmeg">Nutmeg and mace</string>
     <string name="commodity_cinnamon">Cinnamon</string>
-    <string name="commodity_pepper">Pepper</string>
-    <string name="commodity_chilli">Chilli</string>
+    <string name="commodity_pepper">Black pepper</string>
+    <string name="commodity_chilli">Chillies (paprika, pimento, tabasco)</string>
     <string name="commodity_turmeric">Turmeric</string>
     <string name="commodity_ginger">Ginger</string>
+    <string name="commodity_annatto">Annatto</string>
+    <string name="commodity_cloves">Cloves</string>
+    <string name="commodity_mint">Mint</string>
     <string name="commodity_other">Other</string>
     <string name="form_green">Green</string>
     <string name="form_cured">Cured</string>
@@ -228,6 +231,8 @@
     <string name="inspection_moisture">Moisture</string>
     <string name="inspection_colour">Colour</string>
     <string name="inspection_splits">Split beans</string>
+    <string name="inspection_foreign_matter">Foreign matter (stones, stalks, dirt)</string>
+    <string name="inspection_defects">Damaged or defective (broken, insect, discoloured)</string>
     <string name="inspection_mould">Mould present</string>
     <string name="inspection_section_grade">Grade</string>
     <string name="inspection_suggested">Suggested grade: %1$s</string>

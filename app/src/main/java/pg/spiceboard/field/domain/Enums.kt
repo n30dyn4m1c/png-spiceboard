@@ -3,8 +3,28 @@ package pg.spiceboard.field.domain
 // Domain enums are stored in Room by name (TEXT). Never rename a constant once
 // data exists in the field: add new ones instead, and map old names in a migration.
 
-/** Commodities the Board regulates. Vanilla is the pilot priority; others are ready for later phases. */
-enum class Commodity { VANILLA, CARDAMOM, NUTMEG, CINNAMON, PEPPER, CHILLI, TURMERIC, GINGER, OTHER }
+/**
+ * Codes for the spices the Board regulates under the Spice Industry Act 1989 (as amended): the
+ * eleven statutory categories plus OTHER. Which of them are offered, regulated and how they are
+ * graded is configured by the Board on the server and pulled to the phone (see CommodityCatalog);
+ * this enum is only the set of codes this app version can store and label.
+ * NUTMEG covers nutmeg and mace; CHILLI covers paprika, pimento and tabasco; PEPPER is black pepper.
+ */
+enum class Commodity {
+    VANILLA, CARDAMOM, NUTMEG, CINNAMON, PEPPER, CHILLI, TURMERIC, GINGER, OTHER,
+    // Added in database version 2 (statutory alignment). Append only.
+    ANNATTO, CLOVES, MINT;
+
+    companion object {
+        fun fromCode(code: String?): Commodity? = entries.firstOrNull { it.name == code }
+    }
+}
+
+/** The Act's three groups of regulated spices. */
+enum class CommodityCategory { POD_SEED, ROOT_BARK, FRUIT_BUD_LEAF, OTHER }
+
+/** How the inspection form suggests a grade: vanilla bean measurements, or generic dried-spice limits. */
+enum class GradingScheme { VANILLA, GENERIC }
 
 enum class Gender { FEMALE, MALE, NOT_STATED }
 

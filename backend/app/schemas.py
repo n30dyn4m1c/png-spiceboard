@@ -13,7 +13,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-Commodity = Literal["VANILLA", "CARDAMOM", "NUTMEG", "CINNAMON", "PEPPER", "CHILLI", "TURMERIC", "GINGER", "OTHER"]
+# Commodity codes are configurable (the `commodities` table, see migration 003), so the wire format
+# only checks their shape. Staff endpoints check codes against the table (reference.py); phone
+# uploads keep any well-formed code so a record is never lost because the list changed.
+Commodity = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]{1,31}$")]
 Gender = Literal["FEMALE", "MALE", "NOT_STATED"]
 AgeBand = Literal["AGE_15_24", "AGE_25_34", "AGE_35_44", "AGE_45_54", "AGE_55_64", "AGE_65_PLUS"]
 UserRole = Literal["EXTENSION_OFFICER", "QUALITY_INSPECTOR", "SUPERVISOR"]
@@ -194,6 +197,9 @@ class InspectionIn(_Located):
     colour: BeanColour | None = None
     moisture_pct: Annotated[float, Field(ge=0, le=100)] | None = None
     split_pct: Annotated[float, Field(ge=0, le=100)] | None = None
+    # Generic (non-vanilla) grading measurements; schema 3. Older phones leave them out.
+    foreign_matter_pct: Annotated[float, Field(ge=0, le=100)] | None = None
+    defects_pct: Annotated[float, Field(ge=0, le=100)] | None = None
     mould_present: bool
     suggested_grade: QualityGrade | None = None
     grade: QualityGrade

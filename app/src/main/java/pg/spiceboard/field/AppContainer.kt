@@ -11,6 +11,7 @@ import pg.spiceboard.field.data.repo.ActivityRepository
 import pg.spiceboard.field.data.repo.AuthRepository
 import pg.spiceboard.field.data.repo.FarmerRepository
 import pg.spiceboard.field.data.repo.RecordStamper
+import pg.spiceboard.field.data.repo.ReferenceRepository
 import pg.spiceboard.field.data.repo.TradeRepository
 import pg.spiceboard.field.device.DeviceIdentity
 import pg.spiceboard.field.device.LocationService
@@ -41,7 +42,8 @@ class AppContainer(app: Application) {
     val activities: ActivityRepository by lazy { ActivityRepository(database.visitDao(), database.harvestDao()) }
     val trade: TradeRepository by lazy { TradeRepository(database.purchaseDao(), database.inspectionDao()) }
     val serverConfig = ServerConfigStore(prefs)
-    val sync: SyncRepository by lazy { SyncRepository(database, HttpRemoteApi(serverConfig), prefs) }
+    val reference: ReferenceRepository by lazy { ReferenceRepository(database.referenceDao()) }
+    val sync: SyncRepository by lazy { SyncRepository(database, HttpRemoteApi(serverConfig), prefs, reference) }
 
     val location: LocationService by lazy { LocationService(app) }
     val photos: PhotoStore by lazy { PhotoStore(app) }

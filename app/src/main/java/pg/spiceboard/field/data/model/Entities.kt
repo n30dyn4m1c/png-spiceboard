@@ -185,4 +185,7 @@ data class InspectionLot(
     @ColumnInfo(name = "gps_accuracy_m") val gpsAccuracyM: Float?,
     val notes: String?,
     @Embedded val meta: RecordMeta,
+    /** Generic (non-vanilla) grading, database version 2: foreign matter and defective share, in %. */
+    @ColumnInfo(name = "foreign_matter_pct") val foreignMatterPct: Double? = null,
+    @ColumnInfo(name = "defects_pct") val defectsPct: Double? = null,
 )
