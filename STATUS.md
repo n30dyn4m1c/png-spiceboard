@@ -6,12 +6,14 @@
 | #1 | `phase1-field-app` | 2026-12-06 | Offline-first Android app |
 | #2 | `phase2-sync-dashboard` | 2026-12-06 | Sync server, dashboard, app upload |
 | #4 | `phase3-licensing-returns` | 2026-12-06 | Phase 3 server and dashboard; app side partial |
+| #8 | `claude/jolly-thompson-b0yxgu` | 2026-12-16 | Statutory alignment (below) |
 
 PR #3 (handover docs) and #7 (LICENSE) are merged too.
 
-## In review: statutory alignment (branch `claude/jolly-thompson-b0yxgu`)
+## Statutory alignment (merged in #8)
 Aligns the system with the Board's functions under the Spice Industry Act 1989 (as amended).
-There are three commits, and each one can be merged and tested on its own:
+It was built in three commits, each tested on its own. CI passed on the merge commit, and the
+debug APK is in the `spiceboard-field-debug-apk` artifact of the "Android build" workflow run on `main`:
 
 1. **Commodities.** Migration 003 and Room v2. The 11 regulated categories are configurable:
    - Pod & Seed: vanilla, cardamom, nutmeg/mace, annatto

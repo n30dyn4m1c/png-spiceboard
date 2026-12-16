@@ -47,10 +47,9 @@ Demo data (test DB only): `docker compose exec api python -m app.demo_seed` (`--
   compiled in GitHub Actions. Use CI to compile.
 - Bump Kotlin and KSP together (`gradle/libs.versions.toml`).
 
-## Work in progress
+## Current state
 Statutory alignment (commodities, licensing + audits, levy + Stabilization Fund + export clearance)
-is on branch `claude/jolly-thompson-b0yxgu`: migrations 003 to 005, Room v3. Still open: photo upload
-from the phone. See `STATUS.md` for the coverage table and manual checklist.
+was merged in PR #8: migrations 003 to 005, Room v3. Still open: photo upload from the phone. See `STATUS.md` for the coverage table and manual checklist.
 
 ## Rules added with the statutory work
 - Bump the Room version by adding a step to `data/db/MigrationSql.kt` (`LATEST`, `STEPS`); build once
